@@ -113,6 +113,13 @@ fn settings_body(app: &mut App, ui: &mut Ui) {
         }
     });
 
+    row(ui, "Màu", None, |ui| {
+        let mut mode = if app.print.settings.color { 0 } else { 1 };
+        if ui.add(bpp_ui::Tabs::new(&mut mode, &["In màu", "Đen trắng"])).changed() {
+            app.print.settings.color = mode == 0;
+        }
+    });
+
     row(ui, "Chất lượng cao", Some("(chậm hơn, đẹp hơn)"), |ui| {
         ui.add(Switch::new(&mut app.print.settings.high_quality));
     });
@@ -126,12 +133,11 @@ fn settings_body(app: &mut App, ui: &mut Ui) {
         app.print.settings.duplex = false;
     }
 
-    row(ui, "Loại giấy, không viền…", Some("(thiết lập riêng của máy in)"), |ui| {
+    row(ui, "Cài đặt khác", Some("(loại giấy, không viền…)"), |ui| {
         let enabled = !app.print.settings.printer.is_empty();
-        if ui
-            .add_enabled(enabled, Button::new("Thuộc tính máy in…").icon(icons::SETTINGS_2).variant(ButtonVariant::Outline))
-            .clicked()
-        {
+        let btn = Button::new("").icon(icons::SETTINGS_2).size(bpp_ui::ButtonSize::Icon).variant(ButtonVariant::Outline);
+        let resp = ui.add_enabled(enabled, btn);
+        if bpp_ui::tooltip(resp, "Mở thuộc tính máy in: loại giấy, in không viền và các thiết lập riêng của máy").clicked() {
             match bpp_print_win::edit_driver_settings(app.hwnd, &mut app.print.settings) {
                 Ok(true) => app.toast("Đã lưu thiết lập của máy in"),
                 Ok(false) => {}
@@ -230,7 +236,7 @@ fn warnings(app: &App) -> Vec<Warning> {
                 .ceil();
             out.push((
                 format!(
-                    "Máy in không in được sát mép (~{} mm). Phần ảnh nằm trong vùng đỏ sẽ bị mất; đặt lề {} mm để giữ trọn ảnh, hoặc bật in không viền trong Thuộc tính máy in.",
+                    "Máy in không in được sát mép (~{} mm). Phần ảnh nằm trong vùng đỏ sẽ bị mất; đặt lề {} mm để giữ trọn ảnh, hoặc bật in không viền trong Cài đặt khác.",
                     fmt_mm(need),
                     fmt_mm(need)
                 ),

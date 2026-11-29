@@ -104,7 +104,7 @@ impl Default for PageSetup {
             paper: PaperSize::A4,
             orientation: Orientation::Portrait,
             margin_mm: 3.0,
-            gap_mm: 0.0,
+            gap_mm: 3.0,
         }
     }
 }

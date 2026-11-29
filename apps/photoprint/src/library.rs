@@ -9,52 +9,62 @@ pub const WIDTH: f32 = 380.0;
 
 pub fn show(app: &mut App, ui: &mut Ui) {
     let p = theme::palette(ui.ctx());
+    // Cột ảnh là một thẻ nổi trên nền xám của vùng trang, giống thanh trang ở dưới.
     egui::Panel::right("library")
-        .exact_size(WIDTH)
+        .exact_size(WIDTH + 12.0)
         .resizable(false)
-        .frame(
+        .show_separator_line(false)
+        .frame(egui::Frame::new().fill(p.muted).inner_margin(egui::Margin { left: 0, right: 12, top: 12, bottom: 12 }))
+        .show(ui, |ui| {
             egui::Frame::new()
                 .fill(p.background)
+                .stroke(egui::Stroke::new(1.0, p.border))
+                .corner_radius(theme::RADIUS_LG)
+                .shadow(egui::Shadow { offset: [0, 4], blur: 16, spread: 0, color: egui::Color32::from_black_alpha(18) })
                 .inner_margin(egui::Margin::same(16))
-                .stroke(egui::Stroke::new(1.0, p.border)),
-        )
-        .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.heading(egui::RichText::new("Ảnh cần in").size(16.0).strong());
-                ui.add(Badge::new(format!("{} ảnh", app.doc.photos.len())).variant(BadgeVariant::Secondary));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui
-                        .add(Button::new("Thêm ảnh").icon(icons::IMAGE_PLUS).variant(ButtonVariant::Outline))
-                        .clicked()
-                    {
-                        app.push(Action::PickFiles);
-                    }
+                .show(ui, |ui| {
+                    ui.set_min_size(ui.available_size());
+                    library_body(app, ui);
                 });
-            });
-            ui.add_space(10.0);
-
-            let total = app.doc.photos.len();
-            let unplaced = app.doc.unplaced_count();
-            let labels = [
-                format!("Tất cả ({total})"),
-                format!("Chưa xếp ({unplaced})"),
-                format!("Đã xếp ({})", total - unplaced),
-            ];
-            let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
-            ui.add(Tabs::new(&mut app.library_tab, &refs).width(ui.available_width()));
-            ui.add_space(10.0);
-            app.photo_sel.retain(|id| app.doc.photo(*id).is_some());
-            if !app.doc.photos.is_empty() {
-                // Thanh chọn ảnh nằm sát đáy cột, danh sách ảnh chiếm phần còn lại.
-                egui::Panel::bottom("library-selection")
-                    .resizable(false)
-                    .show_separator_line(false)
-                    .frame(egui::Frame::new().inner_margin(egui::Margin { top: 10, ..Default::default() }))
-                    .show(ui, |ui| selection_bar(app, ui));
-            }
-
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| photo_grid(app, ui));
         });
+}
+
+fn library_body(app: &mut App, ui: &mut Ui) {
+    ui.horizontal(|ui| {
+        ui.heading(egui::RichText::new("Ảnh cần in").size(16.0).strong());
+        ui.add(Badge::new(format!("{} ảnh", app.doc.photos.len())).variant(BadgeVariant::Secondary));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui
+                .add(Button::new("Thêm ảnh").icon(icons::IMAGE_PLUS).variant(ButtonVariant::Outline))
+                .clicked()
+            {
+                app.push(Action::PickFiles);
+            }
+        });
+    });
+    ui.add_space(10.0);
+
+    let total = app.doc.photos.len();
+    let unplaced = app.doc.unplaced_count();
+    let labels = [
+        format!("Tất cả ({total})"),
+        format!("Chưa xếp ({unplaced})"),
+        format!("Đã xếp ({})", total - unplaced),
+    ];
+    let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
+    ui.add(Tabs::new(&mut app.library_tab, &refs).width(ui.available_width()));
+    ui.add_space(10.0);
+    app.photo_sel.retain(|id| app.doc.photo(*id).is_some());
+    if !app.doc.photos.is_empty() {
+        // Thanh chọn ảnh nằm sát đáy cột, danh sách ảnh chiếm phần còn lại.
+        egui::Panel::bottom("library-selection")
+            .resizable(false)
+            .show_separator_line(false)
+            .frame(egui::Frame::new().inner_margin(egui::Margin { top: 10, ..Default::default() }))
+            .show(ui, |ui| selection_bar(app, ui));
+    }
+
+    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| photo_grid(app, ui));
 }
 
 fn photo_grid(app: &mut App, ui: &mut Ui) {

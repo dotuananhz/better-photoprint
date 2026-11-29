@@ -234,15 +234,7 @@ fn draw_info(app: &App, ui: &mut Ui, full: Rect) {
         }
     }
     chip(ui, pos2(full.left() + 16.0, full.top() + 14.0), &text, pal.muted_foreground);
-    if let Some(m) = app.current_metrics() {
-        let legend = format!(
-            "Vùng đỏ: máy in không in được (lề {}–{} mm)",
-            fmt_mm(m.printable.x.min(m.printable.y)),
-            fmt_mm(m.printable.x.max(m.printable.y))
-        );
-        let g = ui.painter().layout_no_wrap(legend.clone(), FontId::proportional(12.0), pal.muted_foreground);
-        chip(ui, pos2(full.right() - g.size().x - 36.0, full.top() + 14.0), &legend, Color32::from_rgb(220, 38, 38));
-    } else if let Some(e) = &app.print.metrics_error {
+    if let Some(e) = &app.print.metrics_error {
         let msg = "Chưa đọc được vùng in của máy in";
         let g = ui.painter().layout_no_wrap(msg.to_string(), FontId::proportional(12.0), pal.muted_foreground);
         let pos = pos2(full.right() - g.size().x - 36.0, full.top() + 14.0);

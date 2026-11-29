@@ -126,6 +126,7 @@ impl App {
             doc.setup.orientation,
         );
         print_settings.high_quality = settings.high_quality;
+        print_settings.color = settings.color;
 
         let worker = PrintWorker::new();
         worker.load_printers(&cc.egui_ctx);
@@ -775,6 +776,7 @@ impl eframe::App for App {
             layout: Some(self.current_layout().clone()),
             printer,
             high_quality: self.print.settings.high_quality,
+            color: self.print.settings.color,
         };
         eframe::set_value(storage, KEY, &s);
     }

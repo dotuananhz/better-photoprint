@@ -76,7 +76,7 @@ impl PrintWorker {
     }
 
     pub fn print(&self, ctx: &egui::Context, settings: PrintSettings, doc: &Document, page_list: &[usize]) {
-        let pages = build_pages(doc, page_list);
+        let pages = build_pages(doc, page_list, !settings.color);
         let n = pages.len();
         let tx = self.tx.clone();
         let ctx = ctx.clone();
@@ -98,7 +98,9 @@ impl PrintWorker {
 
 /// Dựng các trang cần in (`page_list`, chỉ số từ 0): mỗi ô có ảnh thành một
 /// `PrintItem` tự đọc và dựng ảnh khi được gọi.
-pub fn build_pages(doc: &Document, page_list: &[usize]) -> Vec<PrintPage> {
+/// `grayscale`: chuyển ảnh sang đen trắng trước khi gửi máy in (không phải
+/// driver nào cũng tôn trọng thiết lập đen trắng trong DEVMODE).
+pub fn build_pages(doc: &Document, page_list: &[usize], grayscale: bool) -> Vec<PrintPage> {
     // Ảnh dùng ở nhiều ô chỉ đọc một lần cho mỗi lần in.
     let cache: Arc<Mutex<HashMap<PhotoId, Arc<bpp_imaging::image::DynamicImage>>>> = Arc::default();
     let mut pages = Vec::new();
@@ -127,13 +129,26 @@ pub fn build_pages(doc: &Document, page_list: &[usize]) -> Vec<PrintPage> {
                             img
                         }
                     };
-                    Some(bpp_imaging::render_region(&img, rotation, src, w, h))
+                    let mut out = bpp_imaging::render_region(&img, rotation, src, w, h);
+                    if grayscale {
+                        to_grayscale(&mut out);
+                    }
+                    Some(out)
                 }),
             });
         }
         pages.push(items);
     }
     pages
+}
+
+/// Đổi ảnh RGB sang đen trắng tại chỗ (độ sáng theo Rec. 709).
+fn to_grayscale(img: &mut bpp_imaging::image::RgbImage) {
+    for px in img.pixels_mut() {
+        let [r, g, b] = px.0;
+        let y = (0.2126 * r as f32 + 0.7152 * g as f32 + 0.0722 * b as f32).round().clamp(0.0, 255.0) as u8;
+        px.0 = [y, y, y];
+    }
 }
 
 /// Đọc chuỗi chọn trang kiểu "1-3, 5" (đánh số từ 1) thành chỉ số trang từ 0,

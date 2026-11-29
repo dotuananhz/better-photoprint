@@ -86,13 +86,21 @@ fn spacing_controls(app: &mut App, ui: &mut Ui) {
         app.push(Action::SetMargin(MARGINS[i]));
     }
     ui.add_space(4.0);
-    label(ui, "Khoảng cách");
-    let labels: Vec<String> = GAPS.iter().map(|m| format!("{m} mm")).collect();
-    let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
-    let mut i = nearest(&GAPS, app.doc.setup.gap_mm);
-    if ui.add(Select::new("gap", &mut i, &refs).width(80.0)).changed() {
-        app.push(Action::SetGap(GAPS[i]));
-    }
+    // Khoảng cách giữa các ô chỉ có nghĩa khi trang đã chia từ 2 ô trở lên.
+    let split = app.current_layout().cells.len() > 1;
+    ui.add_enabled_ui(split, |ui| {
+        label(ui, "Khoảng cách");
+        let labels: Vec<String> = GAPS.iter().map(|m| format!("{m} mm")).collect();
+        let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
+        let mut i = nearest(&GAPS, app.doc.setup.gap_mm);
+        let resp = ui.add(Select::new("gap", &mut i, &refs).width(80.0));
+        if resp.changed() {
+            app.push(Action::SetGap(GAPS[i]));
+        }
+        if !split {
+            resp.on_disabled_hover_text("Chia trang thành nhiều ô để chỉnh khoảng cách giữa các ô");
+        }
+    });
 }
 
 /// Nhãn trước mỗi ô chọn trên thanh công cụ.

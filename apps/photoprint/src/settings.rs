@@ -13,6 +13,7 @@ pub struct Settings {
     pub layout: Option<GridLayout>,
     pub printer: Option<String>,
     pub high_quality: bool,
+    pub color: bool,
 }
 
 impl Default for Settings {
@@ -23,6 +24,7 @@ impl Default for Settings {
             layout: None,
             printer: None,
             high_quality: true,
+            color: true,
         }
     }
 }

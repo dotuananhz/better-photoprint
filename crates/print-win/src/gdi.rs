@@ -221,6 +221,8 @@ fn build_devmode(p: &Printer, s: &PrintSettings) -> Result<DevMode, PrintError> 
                 fields |= DM_PRINTQUALITY;
             }
         }
+        d.dmColor = if s.color { DMCOLOR_COLOR } else { DMCOLOR_MONOCHROME };
+        fields |= DM_COLOR;
         d.dmDuplex = if s.duplex { DMDUP_VERTICAL } else { DMDUP_SIMPLEX };
         fields |= DM_DUPLEX;
         d.dmFields = fields;

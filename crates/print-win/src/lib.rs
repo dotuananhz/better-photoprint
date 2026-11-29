@@ -36,6 +36,8 @@ pub struct PrintSettings {
     pub copies: u16,
     pub duplex: bool,
     pub high_quality: bool,
+    /// In màu (`false`: đen trắng).
+    pub color: bool,
     /// DEVMODE do hộp thoại của driver trả về (loại giấy, không viền...).
     pub driver_devmode: Option<Vec<u8>>,
     /// Giữ mã khổ giấy của driver (ví dụ "A4 không viền") thay vì mã chuẩn.
@@ -51,6 +53,7 @@ impl PrintSettings {
             copies: 1,
             duplex: false,
             high_quality: true,
+            color: true,
             driver_devmode: None,
             keep_driver_paper: false,
         }
