@@ -12,7 +12,7 @@ pub mod theme;
 pub mod widgets;
 
 pub use button::{Button, ButtonSize, ButtonVariant};
-pub use controls::{card_header, tooltip, Badge, BadgeVariant, Card, Separator, Slider, Switch};
+pub use controls::{card_header, tooltip, Badge, BadgeVariant, Card, Separator, Slider, Switch, TextInput};
 pub use egui;
 pub use overlays::{dialog_footer, popover_header, Dialog, Popover, Select};
 pub use tabs::Tabs;

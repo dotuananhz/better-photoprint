@@ -156,12 +156,10 @@ fn draw_cells(app: &mut App, ui: &mut Ui, v: &View) {
         }
         if pans && resp.dragged() {
             // Kéo trong ô đang chọn (chế độ Fill): dịch phần ảnh hiện ra.
-            if let Some((pl, c, _)) = app.doc.placement(r) {
+            let cell_mm = app.doc.cell_rects(r.page).get(r.cell).copied();
+            if let (Some((pl, c, _)), Some(cell_mm)) = (app.doc.placement(r), cell_mm) {
                 let d = resp.drag_delta();
-                let free_u = (1.0 - pl.src.width()).max(1e-3);
-                let free_v = (1.0 - pl.src.height()).max(1e-3);
-                let du = -d.x / rect.width() * pl.src.width() * 2.0 / free_u;
-                let dv = -d.y / rect.height() * pl.src.height() * 2.0 / free_v;
+                let [du, dv] = bpp_core::placement::pan_delta(cell_mm, &pl, [d.x / rect.width(), d.y / rect.height()]);
                 app.push(Action::Pan(r, [c.pan[0] + du, c.pan[1] + dv]));
             }
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);

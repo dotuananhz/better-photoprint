@@ -117,14 +117,39 @@ pub const MAX_ZOOM: f32 = 5.0;
 
 /// Một chiều của chế độ Fill: ảnh dài `size` mm đặt vào đoạn `[start, start+len]`.
 /// Trả về (vị trí, độ dài) phần in ra và khoảng toạ độ ảnh 0..1 tương ứng.
+///
+/// Ảnh dài hơn ô: `pan` chọn phần ảnh hiện ra. Ảnh ngắn hơn ô (thu nhỏ dưới
+/// 100%): `pan` dời ảnh trong ô, -1 sát mép đầu, 1 sát mép cuối; phần còn lại
+/// của ô để trắng.
 fn fill_axis(start: f32, len: f32, size: f32, pan: f32) -> (f32, f32, f32, f32) {
+    let pan = pan.clamp(-1.0, 1.0);
     if size >= len {
         let vis = len / size;
-        let c = 0.5 + pan.clamp(-1.0, 1.0) * (1.0 - vis) / 2.0;
+        let c = 0.5 + pan * (1.0 - vis) / 2.0;
         (start, len, c - vis / 2.0, c + vis / 2.0)
     } else {
-        (start + (len - size) / 2.0, size, 0.0, 1.0)
+        (start + (len - size) * (1.0 + pan) / 2.0, size, 0.0, 1.0)
     }
+}
+
+/// Thay đổi `pan` khi kéo ảnh trong ô một đoạn bằng `drag` (tính theo phần
+/// của kích thước ô, ví dụ 0.1 = một phần mười chiều rộng ô). Ảnh đi theo
+/// con trỏ ở cả hai trường hợp: ảnh lớn hơn ô (đổi phần được cắt) và ảnh nhỏ
+/// hơn ô (dời ảnh trong ô).
+pub fn pan_delta(cell: RectMm, p: &Placement, drag: [f32; 2]) -> [f32; 2] {
+    let axis = |drag: f32, span: f32, dst: f32, len: f32| {
+        if span < 0.999 {
+            -drag * span * 2.0 / (1.0 - span)
+        } else if dst < len * 0.999 {
+            drag * 2.0 / (1.0 - dst / len)
+        } else {
+            0.0
+        }
+    };
+    [
+        axis(drag[0], p.src.width(), p.dst.w, cell.w),
+        axis(drag[1], p.src.height(), p.dst.h, cell.h),
+    ]
 }
 
 /// Xoay tự động để ảnh cùng hướng với ô: ảnh ngang vào ô dọc thì xoay 90°.
@@ -178,6 +203,22 @@ mod tests {
         let cell = RectMm::new(0.0, 0.0, 100.0, 100.0);
         let p = place(cell, 400, 200, Rotation(0), FitMode::Fill, [-1.0, 0.0], 1.0);
         assert!(approx(p.src.u0, 0.0) && approx(p.src.u1, 0.5));
+    }
+
+    #[test]
+    fn zoomed_out_image_pans_inside_cell() {
+        let cell = RectMm::new(0.0, 0.0, 100.0, 100.0);
+        // Ảnh vuông thu còn 50%: nằm giữa, kéo về góc trên-trái và dưới-phải được.
+        let mid = place(cell, 100, 100, Rotation(0), FitMode::Fill, [0.0; 2], 0.5);
+        assert!(approx(mid.dst.x, 25.0) && approx(mid.dst.w, 50.0));
+        let tl = place(cell, 100, 100, Rotation(0), FitMode::Fill, [-1.0, -1.0], 0.5);
+        assert!(approx(tl.dst.x, 0.0) && approx(tl.dst.y, 0.0));
+        let br = place(cell, 100, 100, Rotation(0), FitMode::Fill, [1.0, 1.0], 0.5);
+        assert!(approx(br.dst.x, 50.0) && approx(br.dst.y, 50.0));
+        // Kéo sang phải 10% ô thì ảnh dời phải 10 mm.
+        let d = pan_delta(cell, &mid, [0.1, 0.0]);
+        let moved = place(cell, 100, 100, Rotation(0), FitMode::Fill, d, 0.5);
+        assert!(approx(moved.dst.x, 35.0));
     }
 
     #[test]

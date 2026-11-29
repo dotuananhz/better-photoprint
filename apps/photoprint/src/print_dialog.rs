@@ -81,9 +81,7 @@ fn settings_body(app: &mut App, ui: &mut Ui) {
     if app.print.range_mode == 2 {
         row(ui, "", Some(&format!("ví dụ 1-3, 5 (có {total} trang)")), |ui| {
             let resp = ui.add(
-                egui::TextEdit::singleline(&mut app.print.range_text)
-                    .hint_text("1-3, 5")
-                    .desired_width(160.0),
+                bpp_ui::TextInput::new(&mut app.print.range_text).hint("1-3, 5").width(180.0),
             );
             if app.print.range_text.is_empty() && !resp.has_focus() {
                 app.print.range_text = format!("1-{total}");

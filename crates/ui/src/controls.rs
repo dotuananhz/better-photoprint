@@ -217,3 +217,44 @@ pub(crate) fn focus_ring(ui: &Ui, rect: Rect) {
     let p = palette(ui.ctx());
     ui.painter().rect_stroke(rect.expand(2.0), CornerRadius::same(RADIUS + 2), Stroke::new(2.0, p.ring.gamma_multiply(0.5)), StrokeKind::Outside);
 }
+
+// ---- TextInput ------------------------------------------------------------------
+
+/// Ô nhập một dòng, cao bằng các control khác, chữ căn giữa theo chiều dọc.
+pub struct TextInput<'a> {
+    text: &'a mut String,
+    hint: Option<&'a str>,
+    width: f32,
+}
+
+impl<'a> TextInput<'a> {
+    pub fn new(text: &'a mut String) -> Self {
+        Self { text, hint: None, width: 180.0 }
+    }
+    pub fn hint(mut self, hint: &'a str) -> Self {
+        self.hint = Some(hint);
+        self
+    }
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = width;
+        self
+    }
+}
+
+impl Widget for TextInput<'_> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let font = egui::FontId::proportional(14.0);
+        let row_h = ui.fonts_mut(|f| f.row_height(&font));
+        // Lề trên/dưới chia đều phần còn lại để dòng chữ nằm giữa ô.
+        let pad_y = ((crate::theme::CONTROL_HEIGHT - row_h) / 2.0).max(0.0);
+        let mut edit = egui::TextEdit::singleline(self.text)
+            .font(font)
+            .margin(egui::Margin { left: 12, right: 12, top: pad_y.floor() as i8, bottom: pad_y.ceil() as i8 })
+            .desired_width(self.width - 24.0)
+            .min_size(egui::vec2(self.width, crate::theme::CONTROL_HEIGHT));
+        if let Some(h) = self.hint {
+            edit = edit.hint_text(h);
+        }
+        ui.add(edit)
+    }
+}
