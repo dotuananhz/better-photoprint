@@ -15,10 +15,10 @@ The app's interface is in Vietnamese. This guide gives the Vietnamese name of ea
 ## Download and install
 
 1. Open the [Releases page](https://github.com/dotuananhz/better-photoprint/releases/latest).
-2. Download `BetterPhotoPrint-<version>-windows-x64.zip`.
-3. Unzip it anywhere (for example into `Documents`) and run **Better PhotoPrint.exe**.
+2. Download `BetterPhotoPrint-<version>-windows-x64.exe`.
+3. Double-click it. That's it: there is nothing to install or unzip. You can move the file anywhere, for example to your Desktop.
 
-Nothing else needs to be installed. Windows 10 or 11 (64-bit) is required.
+Windows 10 or 11 (64-bit) is required.
 
 The app is not code-signed, so the first time you run it Windows SmartScreen may show "Windows protected your PC". Click **More info**, then **Run anyway**.
 

@@ -56,7 +56,7 @@ git tag v0.2.0
 git push origin v0.2.0
 ```
 
-`release.yml` builds the Windows app with the version taken from the tag, zips it as `BetterPhotoPrint-v0.2.0-windows-x64.zip` together with the README, and creates a GitHub Release. The ⓘ button in the app checks this Releases page for new versions.
+`release.yml` builds the Windows app with the version taken from the tag and creates a GitHub Release with the single self-contained `BetterPhotoPrint-v0.2.0-windows-x64.exe` attached. The ⓘ button in the app checks this Releases page for new versions.
 
 ## Demo mode (automatic screenshots)
 
