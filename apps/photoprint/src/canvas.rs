@@ -4,7 +4,8 @@
 use crate::app::{Action, App, DragPayload};
 use bpp_core::paper::fmt_mm;
 use bpp_core::placement::effective_dpi;
-use bpp_core::{CellRef, FitMode, RectMm};
+use bpp_core::{CellRef, FitMode, PhotoId, RectMm};
+use std::collections::HashMap;
 use bpp_ui::widgets::{dashed_rect, icon_button, tool_button};
 use bpp_ui::{icons, theme, Button, ButtonVariant};
 use egui::{pos2, vec2, Align2, Color32, CornerRadius, FontId, Rect, Sense, Stroke, StrokeKind, Ui};
@@ -70,6 +71,9 @@ fn draw_cells(app: &mut App, ui: &mut Ui, v: &View) {
     let page = app.page.min(app.doc.pages.len() - 1);
     let rects = app.doc.cell_rects(page);
     let dragging = egui::DragAndDrop::has_payload_of_type::<DragPayload>(ui.ctx());
+    let ppp = ui.ctx().pixels_per_point();
+    // Ảnh trên trang này cần bản preview cạnh dài bao nhiêu px.
+    let mut wanted: HashMap<PhotoId, u32> = HashMap::new();
 
     for (i, rmm) in rects.iter().enumerate() {
         let r = CellRef { page, cell: i };
@@ -82,9 +86,18 @@ fn draw_cells(app: &mut App, ui: &mut Ui, v: &View) {
 
         match (content, app.doc.placement(r)) {
             (Some(_), Some((pl, c, photo))) => {
-                if let Some(tex) = app.thumbs.get(&photo.id) {
-                    let dst = v.rect(pl.dst);
-                    let s = pl.src;
+                let dst = v.rect(pl.dst);
+                let s = pl.src;
+                // Số px màn hình mà cả tấm ảnh sẽ chiếm ở mức phóng hiện tại.
+                let span = (s.u1 - s.u0).abs().min((s.v1 - s.v0).abs()).max(0.01);
+                let need = (dst.width().max(dst.height()) * ppp / span).ceil() as u32;
+                let side = preview_side(need, photo.width.max(photo.height));
+                if side > crate::loader::THUMB_SIDE {
+                    let w = wanted.entry(photo.id).or_insert(0);
+                    *w = (*w).max(side);
+                }
+                let tex = app.previews.get(&photo.id).map(|(_, t)| t).or_else(|| app.thumbs.get(&photo.id));
+                if let Some(tex) = tex {
                     let corners = [(s.u0, s.v0), (s.u1, s.v0), (s.u1, s.v1), (s.u0, s.v1)];
                     let pos = [dst.left_top(), dst.right_top(), dst.right_bottom(), dst.left_bottom()];
                     let mut mesh = egui::Mesh::with_texture(tex.id());
@@ -196,6 +209,20 @@ fn draw_cells(app: &mut App, ui: &mut Ui, v: &View) {
             }
         });
     }
+
+    // Chỉ giữ bản nét cho ảnh trên trang đang xem, để không tốn bộ nhớ GPU
+    // khi có hàng chục ảnh lớn.
+    app.previews.retain(|id, _| wanted.contains_key(id));
+    for (id, side) in wanted {
+        app.want_preview(ui.ctx(), id, side);
+    }
+}
+
+/// Cạnh dài (px) của bản preview cần đọc: làm tròn lên bội số 512 để không đọc
+/// lại liên tục khi phóng to từng chút, tối đa 4096 px và không quá ảnh gốc.
+fn preview_side(need: u32, original: u32) -> u32 {
+    let side = need.div_ceil(512).max(1) * 512;
+    side.min(4096).min(original.max(1))
 }
 
 /// Phần giấy máy in không in được: tô đỏ nhạt và viền đứt nét.

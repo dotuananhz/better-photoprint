@@ -9,6 +9,8 @@ pub const THUMB_SIDE: u32 = 512;
 pub enum Loaded {
     Ok { id: PhotoId, width: u32, height: u32, thumb: egui::ColorImage },
     Failed { id: PhotoId, error: String },
+    /// Bản nét hơn để vẽ trên trang (cạnh dài `side` px), chỉ đọc cho ảnh đang hiện.
+    Preview { id: PhotoId, side: u32, image: egui::ColorImage },
 }
 
 pub struct Loader {
@@ -44,6 +46,24 @@ impl Loader {
             };
             let _ = tx.send(msg);
             ctx.request_repaint();
+        });
+    }
+
+    /// Đọc lại ảnh ở cạnh dài `side` px để preview trên trang không bị mờ.
+    pub fn request_preview(&self, ctx: &egui::Context, id: PhotoId, path: PathBuf, side: u32) {
+        let tx = self.tx.clone();
+        let ctx = ctx.clone();
+        self.pool.spawn(move || {
+            match bpp_imaging::load_oriented(&path) {
+                Ok(img) => {
+                    let p = bpp_imaging::thumbnail(&img, side);
+                    let size = [p.width() as usize, p.height() as usize];
+                    let image = egui::ColorImage::from_rgba_unmultiplied(size, p.as_raw());
+                    let _ = tx.send(Loaded::Preview { id, side, image });
+                    ctx.request_repaint();
+                }
+                Err(e) => log::warn!("Không đọc được bản preview {}: {e}", path.display()),
+            }
         });
     }
 

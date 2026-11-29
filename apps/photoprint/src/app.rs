@@ -87,6 +87,11 @@ pub struct App {
     photo_anchor: Option<PhotoId>,
     pub library_tab: usize,
     pub thumbs: HashMap<PhotoId, egui::TextureHandle>,
+    /// Bản nét cho các ảnh trên trang đang xem: (cạnh dài px, texture).
+    /// Thumbnail 512 px phóng to lên ô lớn sẽ mờ hơn hẳn bản in thật.
+    pub previews: HashMap<PhotoId, (u32, egui::TextureHandle)>,
+    /// Bản preview đang đọc: ảnh → cạnh dài đã yêu cầu.
+    pub preview_pending: HashMap<PhotoId, u32>,
     pub failed: HashMap<PhotoId, String>,
     loading: HashSet<PhotoId>,
     loader: Loader,
@@ -145,6 +150,8 @@ impl App {
             photo_anchor: None,
             library_tab: 0,
             thumbs: HashMap::new(),
+            previews: HashMap::new(),
+            preview_pending: HashMap::new(),
             failed: HashMap::new(),
             loading: HashSet::new(),
             loader: Loader::new(),
@@ -184,6 +191,18 @@ impl App {
 
     pub fn push(&mut self, a: Action) {
         self.actions.push(a);
+    }
+
+    /// Đảm bảo có bản preview cạnh dài ít nhất `side` px cho ảnh `id`.
+    pub fn want_preview(&mut self, ctx: &egui::Context, id: PhotoId, side: u32) {
+        let have = self.previews.get(&id).map(|(s, _)| *s).unwrap_or(0);
+        let asked = self.preview_pending.get(&id).copied().unwrap_or(0);
+        if side <= have || side <= asked {
+            return;
+        }
+        let Some(path) = self.doc.photo(id).map(|p| p.path.clone()) else { return };
+        self.preview_pending.insert(id, side);
+        self.loader.request_preview(ctx, id, path, side);
     }
 
     pub fn toast(&mut self, text: impl Into<String>) {
@@ -480,6 +499,14 @@ impl App {
                     let tex = ctx.load_texture(name, thumb, egui::TextureOptions::LINEAR);
                     self.thumbs.insert(id, tex);
                 }
+                Loaded::Preview { id, side, image } => {
+                    self.preview_pending.remove(&id);
+                    // Ảnh đã bị xoá hoặc không còn trên trang thì bỏ, khung sau sẽ dọn.
+                    if self.doc.photo(id).is_some() {
+                        let tex = ctx.load_texture(format!("preview-{id}"), image, egui::TextureOptions::LINEAR);
+                        self.previews.insert(id, (side, tex));
+                    }
+                }
                 Loaded::Failed { id, error } => {
                     self.loading.remove(&id);
                     let name = self.doc.photo(id).map(|p| p.name.clone()).unwrap_or_default();
@@ -643,7 +670,7 @@ impl App {
     fn run_demo(&mut self, ctx: &egui::Context) {
         let Some(demo) = &mut self.demo else { return };
         demo.frames += 1;
-        let ready = self.loading.is_empty() && demo.frames > 20;
+        let ready = self.loading.is_empty() && self.preview_pending.is_empty() && demo.frames > 20;
         if demo.frames == 25 && self.loading.is_empty() {
             match demo.scene.as_str() {
                 "empty" => {}
