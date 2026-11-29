@@ -1,0 +1,152 @@
+//! Thanh công cụ trên cùng: khổ giấy, hướng, chia ô, lề, hoàn tác, In.
+
+use crate::app::{Action, App};
+use bpp_core::{GridLayout, LayoutPreset, Orientation, PaperSize};
+use bpp_ui::widgets::{icon_button, layout_thumbnail, muted_text};
+use bpp_ui::{icons, popover_header, theme, Button, ButtonVariant, Popover, Select, Separator, Switch, Tabs};
+use egui::{Align, Layout, Rect, Ui};
+
+const MARGINS: [f32; 5] = [0.0, 3.0, 5.0, 8.0, 10.0];
+const GAPS: [f32; 5] = [0.0, 2.0, 3.0, 5.0, 10.0];
+
+pub fn show(app: &mut App, ui: &mut Ui) {
+    let p = theme::palette(ui.ctx());
+    egui::Panel::top("toolbar")
+        .frame(
+            egui::Frame::new()
+                .fill(p.background)
+                .inner_margin(egui::Margin::symmetric(12, 10))
+                .stroke(egui::Stroke::new(1.0, p.border)),
+        )
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                paper_controls(app, ui);
+                ui.add(Separator::new().vertical());
+                layout_button(app, ui);
+                spacing_controls(app, ui);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let pages = app.doc.printable_pages().len();
+                    let label = if pages > 0 { format!("In ({pages} trang)") } else { "In".to_string() };
+                    if ui.add(Button::new(label).icon(icons::PRINTER)).clicked() {
+                        app.push(Action::OpenPrint);
+                    }
+                    ui.add_enabled_ui(app.can_redo(), |ui| {
+                        if icon_button(ui, icons::REDO_2, "Làm lại (Ctrl+Y)").clicked() {
+                            app.push(Action::Redo);
+                        }
+                    });
+                    ui.add_enabled_ui(app.can_undo(), |ui| {
+                        if icon_button(ui, icons::UNDO_2, "Hoàn tác (Ctrl+Z)").clicked() {
+                            app.push(Action::Undo);
+                        }
+                    });
+                });
+            });
+        });
+}
+
+fn paper_controls(app: &mut App, ui: &mut Ui) {
+    muted_text(ui, "Khổ giấy");
+    let labels: Vec<String> = PaperSize::ALL.iter().map(|p| p.label()).collect();
+    let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
+    let mut idx = PaperSize::ALL.iter().position(|p| *p == app.doc.setup.paper).unwrap_or(0);
+    if ui.add(Select::new("paper", &mut idx, &refs).width(200.0)).changed() {
+        app.push(Action::SetPaper(PaperSize::ALL[idx]));
+    }
+    let mut o = match app.doc.setup.orientation {
+        Orientation::Portrait => 0,
+        Orientation::Landscape => 1,
+    };
+    if ui.add(Tabs::new(&mut o, &["Dọc", "Ngang"])).changed() {
+        app.push(Action::SetOrientation(if o == 0 { Orientation::Portrait } else { Orientation::Landscape }));
+    }
+}
+
+fn spacing_controls(app: &mut App, ui: &mut Ui) {
+    muted_text(ui, "Lề");
+    let labels: Vec<String> = MARGINS.iter().map(|m| format!("{m} mm")).collect();
+    let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
+    let mut i = nearest(&MARGINS, app.doc.setup.margin_mm);
+    if ui.add(Select::new("margin", &mut i, &refs).width(84.0)).changed() {
+        app.push(Action::SetMargin(MARGINS[i]));
+    }
+    muted_text(ui, "Khoảng cách");
+    let labels: Vec<String> = GAPS.iter().map(|m| format!("{m} mm")).collect();
+    let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
+    let mut i = nearest(&GAPS, app.doc.setup.gap_mm);
+    if ui.add(Select::new("gap", &mut i, &refs).width(84.0)).changed() {
+        app.push(Action::SetGap(GAPS[i]));
+    }
+}
+
+fn nearest(list: &[f32], v: f32) -> usize {
+    list.iter()
+        .enumerate()
+        .min_by(|a, b| (a.1 - v).abs().total_cmp(&(b.1 - v).abs()))
+        .map(|(i, _)| i)
+        .unwrap_or(0)
+}
+
+fn to_rects(layout: &GridLayout) -> Vec<Rect> {
+    layout
+        .normalized_rects(0.0)
+        .iter()
+        .map(|r| Rect::from_min_size(egui::pos2(r.x, r.y), egui::vec2(r.w, r.h)))
+        .collect()
+}
+
+fn layout_button(app: &mut App, ui: &mut Ui) {
+    let name = app.current_layout().name.clone();
+    let resp = ui.add(
+        Button::new(format!("Chia ô: {name}"))
+            .icon(icons::LAYOUT_GRID)
+            .variant(ButtonVariant::Outline)
+            .has_popup(true),
+    );
+    // Chế độ chụp màn hình: mở sẵn bảng chia ô.
+    let demo_id = egui::Id::unique("demo-open-layout");
+    if ui.ctx().data_mut(|d| d.remove_temp::<bool>(demo_id)).unwrap_or(false) {
+        egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&resp));
+    }
+    let (w, h) = app.doc.setup.page_size_mm();
+    let aspect = w / h;
+    let current = app.current_layout().clone();
+    Popover::new(&resp).width(436.0).show(|ui| {
+        popover_header(ui, "Chia khổ giấy", "Chọn cách chia trang thành các ô ảnh.");
+        ui.add_space(10.0);
+        egui::Grid::new("layout-grid").spacing([8.0, 8.0]).show(ui, |ui| {
+            for (i, preset) in LayoutPreset::ALL.iter().enumerate() {
+                let layout = preset.layout();
+                let selected = layout.cells == current.cells
+                    && layout.row_weights == current.row_weights
+                    && layout.col_weights == current.col_weights;
+                if layout_thumbnail(ui, &to_rects(&layout), aspect, selected, &layout.name).clicked() {
+                    app.push(Action::SetLayout(layout, app.layout_ui.apply_all));
+                }
+                if i % 4 == 3 {
+                    ui.end_row();
+                }
+            }
+        });
+        ui.add_space(10.0);
+        ui.add(Separator::new());
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            muted_text(ui, "Tuỳ chỉnh");
+            let lu = &mut app.layout_ui;
+            ui.add(egui::DragValue::new(&mut lu.custom_rows).range(1..=8).suffix(" hàng"));
+            ui.label("×");
+            ui.add(egui::DragValue::new(&mut lu.custom_cols).range(1..=8).suffix(" cột"));
+            if ui.add(Button::new("Áp dụng").variant(ButtonVariant::Secondary)).clicked() {
+                let layout = GridLayout::uniform(lu.custom_rows, lu.custom_cols);
+                app.push(Action::SetLayout(layout, app.layout_ui.apply_all));
+            }
+        });
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            ui.add(Switch::new(&mut app.layout_ui.apply_all));
+            ui.label("Áp dụng cho tất cả các trang");
+        });
+    });
+}

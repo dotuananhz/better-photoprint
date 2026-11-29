@@ -1,0 +1,354 @@
+//! Cột trái: preview trang giấy theo tỉ lệ thật, các ô, kéo thả, thanh công
+//! cụ nổi của ô đang chọn và thanh chuyển trang.
+
+use crate::app::{Action, App, DragPayload};
+use bpp_core::paper::fmt_mm;
+use bpp_core::placement::effective_dpi;
+use bpp_core::{CellRef, FitMode, RectMm};
+use bpp_ui::widgets::{dashed_rect, icon_button, muted_text};
+use bpp_ui::{icons, theme, Button, ButtonVariant, Tabs};
+use egui::{pos2, vec2, Align2, Color32, CornerRadius, FontId, Rect, Sense, Stroke, StrokeKind, Ui};
+
+/// Dưới mức này ảnh in ra dễ bị mờ.
+const LOW_DPI: f32 = 150.0;
+
+struct View {
+    paper: Rect,
+    scale: f32, // pixel màn hình / mm
+}
+
+impl View {
+    fn rect(&self, r: RectMm) -> Rect {
+        Rect::from_min_size(
+            pos2(self.paper.left() + r.x * self.scale, self.paper.top() + r.y * self.scale),
+            vec2(r.w * self.scale, r.h * self.scale),
+        )
+    }
+}
+
+pub fn show(app: &mut App, ui: &mut Ui) {
+    let p = theme::palette(ui.ctx());
+    egui::CentralPanel::default()
+        .frame(egui::Frame::new().fill(p.muted))
+        .show(ui, |ui| {
+            let full = ui.max_rect();
+            let bar_h = 56.0;
+            let area = Rect::from_min_max(full.min + vec2(24.0, 52.0), full.max - vec2(24.0, bar_h + 8.0));
+            let (pw, ph) = app.doc.setup.page_size_mm();
+            let scale = (area.width() / pw).min(area.height() / ph).max(0.1);
+            let paper = Rect::from_center_size(area.center(), vec2(pw * scale, ph * scale));
+            let view = View { paper, scale };
+
+            // Bấm vào nền xám: bỏ chọn ô.
+            // Đăng ký trước các ô để ô nằm trên và nhận click.
+            let bg = ui.interact(full, ui.scope_id().with("canvas-bg"), Sense::click());
+            if bg.clicked() {
+                app.push(Action::Select(None));
+            }
+            draw_paper(ui, &view);
+            draw_cells(app, ui, &view);
+            draw_printable_area(app, ui, &view);
+            draw_info(app, ui, full);
+            draw_page_bar(app, ui, full);
+            draw_cell_toolbar(app, ui, &view, full);
+
+        });
+}
+
+fn draw_paper(ui: &Ui, v: &View) {
+    let p = ui.painter();
+    for (i, a) in [(6.0, 10u8), (3.0, 18), (1.0, 28)] {
+        p.rect_filled(v.paper.expand(i * 0.5).translate(vec2(0.0, i * 0.6)), CornerRadius::same(2), Color32::from_black_alpha(a));
+    }
+    p.rect_filled(v.paper, CornerRadius::ZERO, Color32::WHITE);
+}
+
+fn draw_cells(app: &mut App, ui: &mut Ui, v: &View) {
+    let pal = theme::palette(ui.ctx());
+    let page = app.page.min(app.doc.pages.len() - 1);
+    let rects = app.doc.cell_rects(page);
+    let dragging = egui::DragAndDrop::has_payload_of_type::<DragPayload>(ui.ctx());
+
+    for (i, rmm) in rects.iter().enumerate() {
+        let r = CellRef { page, cell: i };
+        let rect = v.rect(*rmm);
+        let id = ui.scope_id().with(("cell", page, i));
+        let resp = ui.interact(rect, id, Sense::click_and_drag());
+        let painter = ui.painter_at(rect);
+        let content = app.doc.cell(r).copied();
+        let selected = app.selected == Some(r);
+
+        match (content, app.doc.placement(r)) {
+            (Some(_), Some((pl, c, photo))) => {
+                if let Some(tex) = app.thumbs.get(&photo.id) {
+                    let dst = v.rect(pl.dst);
+                    let s = pl.src;
+                    let corners = [(s.u0, s.v0), (s.u1, s.v0), (s.u1, s.v1), (s.u0, s.v1)];
+                    let pos = [dst.left_top(), dst.right_top(), dst.right_bottom(), dst.left_bottom()];
+                    let mut mesh = egui::Mesh::with_texture(tex.id());
+                    for (pt, (u, vv)) in pos.iter().zip(corners) {
+                        let (su, sv) = c.rotation.to_source_uv(u, vv);
+                        mesh.vertices.push(egui::epaint::Vertex { pos: *pt, uv: pos2(su, sv), color: Color32::WHITE });
+                    }
+                    mesh.add_triangle(0, 1, 2);
+                    mesh.add_triangle(0, 2, 3);
+                    painter.add(mesh);
+                }
+                let dpi = effective_dpi(&pl, photo.width, photo.height, c.rotation);
+                if dpi < LOW_DPI {
+                    let t = format!("⚠ {} DPI", dpi.round() as i32);
+                    let g = painter.layout_no_wrap(t, FontId::proportional(11.0), Color32::WHITE);
+                    let br = Rect::from_min_size(rect.left_top() + vec2(8.0, 8.0), g.size() + vec2(10.0, 6.0));
+                    painter.rect_filled(br, CornerRadius::same(6), Color32::from_rgb(217, 119, 6));
+                    painter.galley(br.min + vec2(5.0, 3.0), g, Color32::WHITE);
+                }
+            }
+            (Some(_), None) => {
+                painter.rect_filled(rect, CornerRadius::ZERO, pal.muted);
+                painter.text(rect.center(), Align2::CENTER_CENTER, "Đang tải ảnh…", FontId::proportional(13.0), pal.muted_foreground);
+            }
+            (None, _) => {
+                let hover = dragging && resp.contains_pointer();
+                let fill = if hover { pal.ring.gamma_multiply(0.10) } else { Color32::from_gray(250) };
+                painter.rect_filled(rect.shrink(1.0), CornerRadius::ZERO, fill);
+                let stroke = if hover { Stroke::new(2.0, pal.ring) } else { Stroke::new(1.0, pal.border) };
+                dashed_rect(&painter, rect.shrink(2.0), stroke, 6.0, 4.0);
+                let col = if hover { pal.ring } else { pal.muted_foreground };
+                let c = rect.center();
+                painter.text(c - vec2(0.0, 18.0), Align2::CENTER_CENTER, "+", FontId::proportional(26.0), col);
+                let msg = if hover { "Thả để đặt ảnh" } else { "Kéo ảnh vào đây" };
+                painter.text(c + vec2(0.0, 8.0), Align2::CENTER_CENTER, msg, FontId::proportional(13.0), col);
+                let size = format!("{} × {} mm", fmt_mm(rmm.w), fmt_mm(rmm.h));
+                painter.text(c + vec2(0.0, 26.0), Align2::CENTER_CENTER, size, FontId::proportional(11.5), pal.muted_foreground);
+            }
+        }
+
+        // Ô có ảnh khác đang được kéo qua: viền xanh.
+        if dragging && content.is_some() && resp.contains_pointer() {
+            ui.painter().rect_stroke(rect, CornerRadius::ZERO, Stroke::new(3.0, pal.ring), StrokeKind::Inside);
+        }
+        if selected {
+            ui.painter().rect_stroke(rect, CornerRadius::ZERO, Stroke::new(2.5, pal.ring), StrokeKind::Inside);
+        }
+
+        // ---- tương tác ----
+        if let Some(payload) = resp.dnd_release_payload::<DragPayload>() {
+            match *payload {
+                DragPayload::Photo(id) => app.push(Action::Assign(r, id)),
+                DragPayload::Cell(from) if from != r => app.push(Action::Swap(from, r)),
+                DragPayload::Cell(_) => {}
+            }
+            continue;
+        }
+        if resp.clicked() {
+            app.push(Action::Select(content.map(|_| r)));
+        }
+        if resp.double_clicked() && content.is_none() {
+            app.push(Action::PickFiles);
+        }
+        let pans = selected && content.is_some_and(|c| c.mode == FitMode::Fill);
+        if resp.drag_started() && content.is_some() {
+            if pans {
+                app.push(Action::BeginContinuousEdit);
+            } else {
+                egui::DragAndDrop::set_payload(ui.ctx(), DragPayload::Cell(r));
+            }
+        }
+        if pans && resp.dragged() {
+            // Kéo trong ô đang chọn (chế độ Fill): dịch phần ảnh hiện ra.
+            if let Some((pl, c, _)) = app.doc.placement(r) {
+                let d = resp.drag_delta();
+                let free_u = (1.0 - pl.src.width()).max(1e-3);
+                let free_v = (1.0 - pl.src.height()).max(1e-3);
+                let du = -d.x / rect.width() * pl.src.width() * 2.0 / free_u;
+                let dv = -d.y / rect.height() * pl.src.height() * 2.0 / free_v;
+                app.push(Action::Pan(r, [c.pan[0] + du, c.pan[1] + dv]));
+            }
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        } else if pans && resp.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+        }
+        if pans && resp.hovered() {
+            let scroll = ui.input(|i| i.smooth_scroll_delta.y);
+            if scroll.abs() > 0.0 {
+                if let Some(c) = content {
+                    app.push(Action::Zoom(r, c.zoom * (1.0 + scroll * 0.002)));
+                }
+            }
+        }
+        resp.context_menu(|ui| {
+            if content.is_some() {
+                if ui.button("Xoay phải 90°").clicked() {
+                    app.push(Action::Rotate(r, true));
+                    ui.close();
+                }
+                if ui.button("Xoay trái 90°").clicked() {
+                    app.push(Action::Rotate(r, false));
+                    ui.close();
+                }
+                if ui.button("Bỏ ảnh khỏi ô").clicked() {
+                    app.push(Action::Clear(r));
+                    ui.close();
+                }
+            } else if ui.button("Chọn ảnh từ máy…").clicked() {
+                app.push(Action::PickFiles);
+                ui.close();
+            }
+        });
+    }
+}
+
+/// Phần giấy máy in không in được: tô đỏ nhạt và viền đứt nét.
+fn draw_printable_area(app: &App, ui: &Ui, v: &View) {
+    let Some(m) = app.current_metrics() else { return };
+    let red = Color32::from_rgb(239, 68, 68);
+    let inner = v.rect(m.printable).intersect(v.paper);
+    let p = ui.painter();
+    let tint = red.gamma_multiply(0.10);
+    let o = v.paper;
+    for band in [
+        Rect::from_min_max(o.left_top(), pos2(o.right(), inner.top())),
+        Rect::from_min_max(pos2(o.left(), inner.bottom()), o.right_bottom()),
+        Rect::from_min_max(pos2(o.left(), inner.top()), pos2(inner.left(), inner.bottom())),
+        Rect::from_min_max(pos2(inner.right(), inner.top()), pos2(o.right(), inner.bottom())),
+    ] {
+        if band.is_positive() {
+            p.rect_filled(band, CornerRadius::ZERO, tint);
+        }
+    }
+    dashed_rect(p, inner, Stroke::new(1.0, red.gamma_multiply(0.8)), 5.0, 4.0);
+}
+
+fn draw_info(app: &App, ui: &mut Ui, full: Rect) {
+    let pal = theme::palette(ui.ctx());
+    let s = &app.doc.setup;
+    let orient = match s.orientation {
+        bpp_core::Orientation::Portrait => "dọc",
+        bpp_core::Orientation::Landscape => "ngang",
+    };
+    let rects = app.doc.cell_rects(app.page);
+    let mut text = format!("{} {} · {}", s.paper.name(), orient, app.current_layout().name);
+    if let Some(r) = rects.first() {
+        if rects.iter().all(|x| (x.w - r.w).abs() < 0.1 && (x.h - r.h).abs() < 0.1) {
+            text.push_str(&format!(" · mỗi ô {} × {} mm", fmt_mm(r.w), fmt_mm(r.h)));
+        }
+    }
+    chip(ui, pos2(full.left() + 16.0, full.top() + 14.0), &text, pal.muted_foreground);
+    if let Some(m) = app.current_metrics() {
+        let legend = format!(
+            "Vùng đỏ: máy in không in được (lề {}–{} mm)",
+            fmt_mm(m.printable.x.min(m.printable.y)),
+            fmt_mm(m.printable.x.max(m.printable.y))
+        );
+        let g = ui.painter().layout_no_wrap(legend.clone(), FontId::proportional(12.0), pal.muted_foreground);
+        chip(ui, pos2(full.right() - g.size().x - 36.0, full.top() + 14.0), &legend, Color32::from_rgb(220, 38, 38));
+    }
+}
+
+fn chip(ui: &Ui, at: egui::Pos2, text: &str, color: Color32) {
+    let pal = theme::palette(ui.ctx());
+    let p = ui.painter();
+    let g = p.layout_no_wrap(text.to_string(), FontId::proportional(12.0), color);
+    let r = Rect::from_min_size(at, g.size() + vec2(20.0, 10.0));
+    p.rect(r, CornerRadius::same(8), pal.background, Stroke::new(1.0, pal.border), StrokeKind::Inside);
+    p.galley(r.min + vec2(10.0, 5.0), g, color);
+}
+
+fn draw_page_bar(app: &mut App, ui: &mut Ui, full: Rect) {
+    let pal = theme::palette(ui.ctx());
+    let n = app.doc.pages.len();
+    let page = app.page;
+    egui::Area::new(ui.scope_id().with("page-bar"))
+        .fixed_pos(pos2(full.center().x - 170.0, full.bottom() - 54.0))
+        .order(egui::Order::Middle)
+        .show(ui.ctx(), |ui| {
+            egui::Frame::new()
+                .fill(pal.background)
+                .stroke(Stroke::new(1.0, pal.border))
+                .corner_radius(10)
+                .inner_margin(egui::Margin::symmetric(6, 4))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.add_enabled_ui(page > 0, |ui| {
+                            if icon_button(ui, icons::CHEVRON_LEFT, "Trang trước (←)").clicked() {
+                                app.push(Action::GoPage(page - 1));
+                            }
+                        });
+                        ui.label(format!("Trang {} / {}", page + 1, n));
+                        ui.add_enabled_ui(page + 1 < n, |ui| {
+                            if icon_button(ui, icons::CHEVRON_RIGHT, "Trang sau (→)").clicked() {
+                                app.push(Action::GoPage(page + 1));
+                            }
+                        });
+                        ui.add(bpp_ui::Separator::new().vertical());
+                        if ui.add(Button::new("Thêm trang").icon(icons::PLUS).variant(ButtonVariant::Ghost)).clicked() {
+                            app.push(Action::AddPage);
+                        }
+                        if icon_button(ui, icons::TRASH_2, "Xoá trang này").clicked() {
+                            app.push(Action::RemovePage);
+                        }
+                    });
+                });
+        });
+}
+
+/// Thanh công cụ nổi phía trên ô đang chọn.
+fn draw_cell_toolbar(app: &mut App, ui: &mut Ui, v: &View, full: Rect) {
+    let Some(r) = app.selected else { return };
+    if r.page != app.page {
+        return;
+    }
+    let Some(content) = app.doc.cell(r).copied() else { return };
+    let Some(cell) = app.doc.cell_rects(r.page).get(r.cell).map(|x| v.rect(*x)) else { return };
+    let pal = theme::palette(ui.ctx());
+    let width = 470.0;
+    let x = (cell.center().x - width / 2.0).clamp(full.left() + 8.0, full.right() - width - 8.0);
+    let y = if cell.top() - 56.0 > full.top() + 44.0 { cell.top() - 52.0 } else { cell.top() + 8.0 };
+    egui::Area::new(ui.scope_id().with("cell-toolbar"))
+        .fixed_pos(pos2(x, y))
+        .order(egui::Order::Foreground)
+        .show(ui.ctx(), |ui| {
+            egui::Frame::new()
+                .fill(pal.popover)
+                .stroke(Stroke::new(1.0, pal.border))
+                .corner_radius(10)
+                .shadow(egui::Shadow { offset: [0, 4], blur: 16, spread: 0, color: Color32::from_black_alpha(30) })
+                .inner_margin(egui::Margin::symmetric(6, 4))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        if icon_button(ui, icons::ROTATE_CCW, "Xoay trái 90° (Shift+R)").clicked() {
+                            app.push(Action::Rotate(r, false));
+                        }
+                        if icon_button(ui, icons::ROTATE_CW, "Xoay phải 90° (R)").clicked() {
+                            app.push(Action::Rotate(r, true));
+                        }
+                        ui.add(bpp_ui::Separator::new().vertical());
+                        let mut m = FitMode::ALL.iter().position(|x| *x == content.mode).unwrap_or(1);
+                        let labels: Vec<&str> = FitMode::ALL.iter().map(|m| m.label()).collect();
+                        if ui.add(Tabs::new(&mut m, &labels)).changed() {
+                            app.push(Action::SetMode(r, FitMode::ALL[m]));
+                        }
+                        if content.mode == FitMode::Fill {
+                            ui.add(bpp_ui::Separator::new().vertical());
+                            let mut z = content.zoom;
+                            let resp = ui.add(egui::Slider::new(&mut z, 1.0..=3.0).show_value(false));
+                            if resp.drag_started() {
+                                app.push(Action::BeginContinuousEdit);
+                            }
+                            if resp.changed() {
+                                app.push(Action::Zoom(r, z));
+                            }
+                            bpp_ui::tooltip(resp, "Phóng to (cuộn chuột trên ảnh cũng được)");
+                        }
+                        ui.add(bpp_ui::Separator::new().vertical());
+                        if icon_button(ui, icons::X, "Bỏ ảnh khỏi ô (Delete)").clicked() {
+                            app.push(Action::Clear(r));
+                        }
+                    });
+                    if content.mode == FitMode::Fill {
+                        muted_text(ui, "Kéo trong ô để chọn phần ảnh hiện ra");
+                    }
+                });
+        });
+}

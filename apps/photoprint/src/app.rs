@@ -1,0 +1,688 @@
+//! Trạng thái app và vòng vẽ chính.
+
+use crate::loader::{collect_images, Loaded, Loader};
+use crate::printing::{MetricsKey, PrintMsg, PrintWorker};
+use crate::settings::{Settings, KEY};
+use bpp_core::{
+    CellRef, Document, FitMode, GridLayout, Orientation, PageSetup, PaperSize, PhotoId,
+};
+use bpp_print_win::{Capabilities, PageMetrics, PrintSettings, PrinterInfo};
+use bpp_ui::theme;
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+/// Thứ đang được kéo: một ảnh từ danh sách, hoặc ảnh trong một ô.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum DragPayload {
+    Photo(PhotoId),
+    Cell(CellRef),
+}
+
+/// Mọi thay đổi đi qua đây để có hoàn tác.
+#[derive(Clone, Debug)]
+pub enum Action {
+    Assign(CellRef, PhotoId),
+    Swap(CellRef, CellRef),
+    Clear(CellRef),
+    Rotate(CellRef, bool),
+    SetMode(CellRef, FitMode),
+    /// Bắt đầu một thao tác kéo/zoom liên tục: lưu mốc hoàn tác một lần.
+    BeginContinuousEdit,
+    Pan(CellRef, [f32; 2]),
+    Zoom(CellRef, f32),
+    SetLayout(GridLayout, bool),
+    SetPaper(PaperSize),
+    SetOrientation(Orientation),
+    SetMargin(f32),
+    SetGap(f32),
+    AddPage,
+    RemovePage,
+    GoPage(usize),
+    Select(Option<CellRef>),
+    AutoFill,
+    AddFiles(Vec<PathBuf>),
+    RemovePhoto(PhotoId),
+    PlaceNext(PhotoId),
+    Undo,
+    Redo,
+    OpenPrint,
+    PickFiles,
+}
+
+pub struct PrintUi {
+    pub open: bool,
+    pub settings: PrintSettings,
+    pub printer_idx: usize,
+    pub metrics: Option<(MetricsKey, PageMetrics, Capabilities)>,
+    pub metrics_pending: Option<MetricsKey>,
+    pub progress: Option<(usize, usize)>,
+    pub printing: bool,
+    pub error: Option<String>,
+}
+
+pub struct LayoutUi {
+    pub custom_rows: u8,
+    pub custom_cols: u8,
+    pub apply_all: bool,
+}
+
+pub struct App {
+    pub doc: Document,
+    undo: Vec<Document>,
+    redo: Vec<Document>,
+    pub page: usize,
+    pub selected: Option<CellRef>,
+    pub library_tab: usize,
+    pub thumbs: HashMap<PhotoId, egui::TextureHandle>,
+    pub failed: HashMap<PhotoId, String>,
+    loading: HashSet<PhotoId>,
+    loader: Loader,
+    pub printers: Vec<PrinterInfo>,
+    pub printers_loaded: bool,
+    pub print: PrintUi,
+    pub worker: PrintWorker,
+    pub layout_ui: LayoutUi,
+    toast: Option<(String, Instant)>,
+    pub hwnd: isize,
+    actions: Vec<Action>,
+    demo: Option<crate::app::Demo>,
+}
+
+/// Chế độ chạy tự động để chụp màn hình (dùng khi phát triển):
+/// BPP_DEMO=<thư mục ảnh> BPP_SCREENSHOT=<file.png> BPP_SCENE=main|layout|cell|print
+pub struct Demo {
+    out: PathBuf,
+    scene: String,
+    frames: u32,
+    requested: bool,
+}
+
+impl App {
+    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        theme::install(&cc.egui_ctx);
+        cc.egui_ctx.set_theme(egui::Theme::Light);
+        let settings: Settings = cc.storage.and_then(|s| eframe::get_value(s, KEY)).unwrap_or_default();
+        let mut doc = Document::new(settings.setup);
+        doc.default_mode = settings.default_mode;
+        if let Some(layout) = settings.layout.clone() {
+            doc.pages[0] = bpp_core::Page::new(layout);
+        }
+        let mut print_settings = PrintSettings::new(
+            settings.printer.clone().unwrap_or_default(),
+            doc.setup.paper,
+            doc.setup.orientation,
+        );
+        print_settings.high_quality = settings.high_quality;
+
+        let worker = PrintWorker::new();
+        worker.load_printers(&cc.egui_ctx);
+
+        let mut app = Self {
+            doc,
+            undo: Vec::new(),
+            redo: Vec::new(),
+            page: 0,
+            selected: None,
+            library_tab: 0,
+            thumbs: HashMap::new(),
+            failed: HashMap::new(),
+            loading: HashSet::new(),
+            loader: Loader::new(),
+            printers: Vec::new(),
+            printers_loaded: false,
+            print: PrintUi {
+                open: false,
+                settings: print_settings,
+                printer_idx: 0,
+                metrics: None,
+                metrics_pending: None,
+                progress: None,
+                printing: false,
+                error: None,
+            },
+            worker,
+            layout_ui: LayoutUi { custom_rows: 2, custom_cols: 2, apply_all: true },
+            toast: None,
+            hwnd: window_handle(cc),
+            actions: Vec::new(),
+            demo: None,
+        };
+
+        if let (Ok(dir), Ok(out)) = (std::env::var("BPP_DEMO"), std::env::var("BPP_SCREENSHOT")) {
+            let scene = std::env::var("BPP_SCENE").unwrap_or_else(|_| "main".into());
+            app.demo = Some(Demo { out: out.into(), scene, frames: 0, requested: false });
+            let files = collect_images(&[PathBuf::from(dir)]);
+            app.add_files(&cc.egui_ctx, files);
+        }
+        app
+    }
+
+    pub fn push(&mut self, a: Action) {
+        self.actions.push(a);
+    }
+
+    pub fn toast(&mut self, text: impl Into<String>) {
+        self.toast = Some((text.into(), Instant::now()));
+    }
+
+    pub fn current_layout(&self) -> &GridLayout {
+        &self.doc.pages[self.page.min(self.doc.pages.len() - 1)].layout
+    }
+
+    fn checkpoint(&mut self) {
+        self.undo.push(self.doc.clone());
+        if self.undo.len() > 100 {
+            self.undo.remove(0);
+        }
+        self.redo.clear();
+    }
+
+    pub fn can_undo(&self) -> bool {
+        !self.undo.is_empty()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        !self.redo.is_empty()
+    }
+
+    fn add_files(&mut self, ctx: &egui::Context, files: Vec<PathBuf>) {
+        let known: HashSet<PathBuf> = self.doc.photos.iter().map(|p| p.path.clone()).collect();
+        let mut added = 0;
+        for f in files {
+            if known.contains(&f) {
+                continue;
+            }
+            let id = self.doc.add_photo(f.clone());
+            self.loading.insert(id);
+            self.loader.request(ctx, id, f);
+            added += 1;
+        }
+        if added > 0 {
+            self.toast(format!("Đã thêm {added} ảnh"));
+        }
+    }
+
+    /// Ô trống đầu tiên, ưu tiên ô đang chọn rồi đến trang hiện tại.
+    fn next_empty_cell(&self) -> Option<CellRef> {
+        if let Some(sel) = self.selected {
+            if self.doc.cell(sel).is_none() && sel.page < self.doc.pages.len() {
+                return Some(sel);
+            }
+        }
+        let order = std::iter::once(self.page).chain(0..self.doc.pages.len());
+        for page in order {
+            if let Some(cell) = self.doc.pages.get(page)?.cells.iter().position(|c| c.is_none()) {
+                return Some(CellRef { page, cell });
+            }
+        }
+        None
+    }
+
+    fn apply(&mut self, ctx: &egui::Context, a: Action) {
+        use Action::*;
+        match a {
+            Assign(r, id) => {
+                self.checkpoint();
+                self.doc.assign(r, id);
+                self.selected = Some(r);
+            }
+            Swap(a, b) => {
+                self.checkpoint();
+                self.doc.swap_cells(a, b);
+                self.selected = Some(b);
+            }
+            Clear(r) => {
+                if self.doc.cell(r).is_some() {
+                    self.checkpoint();
+                    self.doc.clear_cell(r);
+                }
+            }
+            Rotate(r, cw) => {
+                if self.doc.cell(r).is_some() {
+                    self.checkpoint();
+                    if let Some(c) = self.doc.cell_mut(r) {
+                        c.rotation = if cw { c.rotation.cw() } else { c.rotation.ccw() };
+                        c.pan = [0.0; 2];
+                    }
+                }
+            }
+            SetMode(r, m) => {
+                if self.doc.cell(r).is_some_and(|c| c.mode != m) {
+                    self.checkpoint();
+                    if let Some(c) = self.doc.cell_mut(r) {
+                        c.mode = m;
+                    }
+                    self.doc.default_mode = m;
+                }
+            }
+            BeginContinuousEdit => self.checkpoint(),
+            Pan(r, pan) => {
+                if let Some(c) = self.doc.cell_mut(r) {
+                    c.pan = [pan[0].clamp(-1.0, 1.0), pan[1].clamp(-1.0, 1.0)];
+                }
+            }
+            Zoom(r, z) => {
+                if let Some(c) = self.doc.cell_mut(r) {
+                    c.zoom = z.clamp(1.0, 5.0);
+                }
+            }
+            SetLayout(layout, all) => {
+                self.checkpoint();
+                self.doc.set_layout(self.page, layout, all);
+                if all {
+                    self.page = 0;
+                }
+                self.selected = None;
+            }
+            SetPaper(p) => {
+                self.checkpoint();
+                self.doc.setup.paper = p;
+                self.doc.reorient_all();
+            }
+            SetOrientation(o) => {
+                self.checkpoint();
+                self.doc.setup.orientation = o;
+                self.doc.reorient_all();
+            }
+            SetMargin(m) => {
+                self.checkpoint();
+                self.doc.setup.margin_mm = m;
+            }
+            SetGap(g) => {
+                self.checkpoint();
+                self.doc.setup.gap_mm = g;
+            }
+            AddPage => {
+                self.checkpoint();
+                self.page = self.doc.add_page(self.page);
+                self.selected = None;
+            }
+            RemovePage => {
+                self.checkpoint();
+                self.doc.remove_page(self.page);
+                self.page = self.page.min(self.doc.pages.len() - 1);
+                self.selected = None;
+            }
+            GoPage(p) => {
+                self.page = p.min(self.doc.pages.len() - 1);
+                self.selected = None;
+            }
+            Select(r) => self.selected = r,
+            AutoFill => {
+                self.checkpoint();
+                let n = self.doc.auto_fill();
+                self.doc.trim_trailing_empty_pages();
+                self.page = self.page.min(self.doc.pages.len() - 1);
+                if n == 0 {
+                    self.toast("Không còn ảnh nào chưa xếp");
+                } else {
+                    self.toast(format!("Đã xếp {n} ảnh, tổng {} trang", self.doc.pages.len()));
+                }
+            }
+            AddFiles(files) => self.add_files(ctx, collect_images(&files)),
+            RemovePhoto(id) => {
+                self.checkpoint();
+                self.doc.remove_photo(id);
+                self.thumbs.remove(&id);
+            }
+            PlaceNext(id) => match self.next_empty_cell() {
+                Some(r) => {
+                    self.checkpoint();
+                    self.doc.assign(r, id);
+                    self.page = r.page;
+                    self.selected = Some(r);
+                }
+                None => {
+                    self.checkpoint();
+                    let last = self.doc.pages.len() - 1;
+                    let p = self.doc.add_page(last);
+                    let r = CellRef { page: p, cell: 0 };
+                    self.doc.assign(r, id);
+                    self.page = p;
+                    self.selected = Some(r);
+                }
+            },
+            Undo => {
+                if let Some(prev) = self.undo.pop() {
+                    self.redo.push(std::mem::replace(&mut self.doc, prev));
+                    self.page = self.page.min(self.doc.pages.len() - 1);
+                    self.selected = None;
+                }
+            }
+            Redo => {
+                if let Some(next) = self.redo.pop() {
+                    self.undo.push(std::mem::replace(&mut self.doc, next));
+                    self.page = self.page.min(self.doc.pages.len() - 1);
+                    self.selected = None;
+                }
+            }
+            OpenPrint => {
+                if self.doc.printable_pages().is_empty() {
+                    self.toast("Chưa có ảnh nào trên trang để in");
+                } else {
+                    self.print.open = true;
+                    self.print.error = None;
+                    self.sync_print_settings(ctx);
+                }
+            }
+            PickFiles => {
+                let files = rfd::FileDialog::new()
+                    .set_title("Chọn ảnh cần in")
+                    .add_filter("Ảnh", &bpp_imaging::EXTENSIONS)
+                    .pick_files();
+                if let Some(files) = files {
+                    self.add_files(ctx, files);
+                }
+            }
+        }
+    }
+
+    /// Đồng bộ khổ giấy/hướng của tài liệu sang thiết lập in, và đo lại vùng
+    /// in được khi cần.
+    pub fn sync_print_settings(&mut self, ctx: &egui::Context) {
+        let s = &mut self.print.settings;
+        if s.paper != self.doc.setup.paper || s.orientation != self.doc.setup.orientation {
+            s.paper = self.doc.setup.paper;
+            s.orientation = self.doc.setup.orientation;
+            s.keep_driver_paper = false;
+        }
+        if s.printer.is_empty() {
+            return;
+        }
+        let key = MetricsKey::of(s);
+        let fresh = self.print.metrics.as_ref().is_some_and(|(k, ..)| *k == key);
+        let pending = self.print.metrics_pending.as_ref() == Some(&key);
+        if !fresh && !pending {
+            self.print.metrics_pending = Some(key);
+            self.worker.query_metrics(ctx, self.print.settings.clone());
+        }
+    }
+
+    /// Vùng in được hiện tại, nếu đã đo xong cho đúng thiết lập.
+    pub fn current_metrics(&self) -> Option<&PageMetrics> {
+        let (k, m, _) = self.print.metrics.as_ref()?;
+        (k.paper == self.doc.setup.paper && k.orientation == self.doc.setup.orientation).then_some(m)
+    }
+
+    fn handle_background(&mut self, ctx: &egui::Context) {
+        for msg in self.loader.drain() {
+            match msg {
+                Loaded::Ok { id, width, height, thumb } => {
+                    self.loading.remove(&id);
+                    self.doc.set_photo_size(id, width, height);
+                    // Ô đã nhận ảnh trước khi đọc xong: xoay lại cho đúng hướng.
+                    for page in 0..self.doc.pages.len() {
+                        for cell in 0..self.doc.pages[page].cells.len() {
+                            let r = CellRef { page, cell };
+                            if let Some(c) = self.doc.cell(r).copied().filter(|c| c.photo == id) {
+                                self.doc.assign(r, id);
+                                if let Some(n) = self.doc.cell_mut(r) {
+                                    n.mode = c.mode;
+                                }
+                            }
+                        }
+                    }
+                    let name = format!("thumb-{id}");
+                    let tex = ctx.load_texture(name, thumb, egui::TextureOptions::LINEAR);
+                    self.thumbs.insert(id, tex);
+                }
+                Loaded::Failed { id, error } => {
+                    self.loading.remove(&id);
+                    let name = self.doc.photo(id).map(|p| p.name.clone()).unwrap_or_default();
+                    log::warn!("Không đọc được {name}: {error}");
+                    self.failed.insert(id, error);
+                    self.toast(format!("Không đọc được ảnh {name}"));
+                }
+            }
+        }
+        for msg in self.worker.drain() {
+            match msg {
+                PrintMsg::Printers(Ok(list)) => {
+                    self.printers_loaded = true;
+                    let wanted = self.print.settings.printer.clone();
+                    self.print.printer_idx = list.iter().position(|p| p.name == wanted).unwrap_or(0);
+                    if let Some(p) = list.get(self.print.printer_idx) {
+                        self.print.settings.printer = p.name.clone();
+                    }
+                    self.printers = list;
+                    self.sync_print_settings(ctx);
+                }
+                PrintMsg::Printers(Err(e)) => {
+                    self.printers_loaded = true;
+                    log::warn!("Không lấy được danh sách máy in: {e}");
+                }
+                PrintMsg::Metrics { key, result } => {
+                    if self.print.metrics_pending.as_ref() == Some(&key) {
+                        self.print.metrics_pending = None;
+                    }
+                    match result {
+                        Ok((m, caps)) => self.print.metrics = Some((key, m, caps)),
+                        Err(e) => log::warn!("Không đo được vùng in: {e}"),
+                    }
+                }
+                PrintMsg::Progress { page, total } => self.print.progress = Some((page, total)),
+                PrintMsg::Done(r) => {
+                    self.print.printing = false;
+                    self.print.progress = None;
+                    match r {
+                        Ok(n) => {
+                            self.print.open = false;
+                            let msg = if cfg!(windows) {
+                                format!("Đã gửi {n} trang tới {}", self.print.settings.printer)
+                            } else {
+                                format!(
+                                    "Đã ghi {n} trang PNG vào {}",
+                                    std::env::temp_dir().join("better-photoprint").display()
+                                )
+                            };
+                            self.toast(msg);
+                        }
+                        Err(bpp_print_win::PrintError::Cancelled) => self.toast("Đã huỷ lệnh in"),
+                        Err(e) => self.print.error = Some(e.to_string()),
+                    }
+                }
+            }
+        }
+    }
+
+    fn handle_input(&mut self, ctx: &egui::Context) {
+        // File kéo từ Explorer vào cửa sổ.
+        let dropped: Vec<PathBuf> =
+            ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
+        if !dropped.is_empty() {
+            self.push(Action::AddFiles(dropped));
+        }
+        if ctx.egui_wants_keyboard_input() || self.print.open {
+            return;
+        }
+        use egui::{Key, KeyboardShortcut, Modifiers};
+        let sc = |m, k| KeyboardShortcut::new(m, k);
+        let mut acts = Vec::new();
+        ctx.input_mut(|i| {
+            if i.consume_shortcut(&sc(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z)) {
+                acts.push(Action::Redo);
+            }
+            if i.consume_shortcut(&sc(Modifiers::COMMAND, Key::Z)) {
+                acts.push(Action::Undo);
+            }
+            if i.consume_shortcut(&sc(Modifiers::COMMAND, Key::Y)) {
+                acts.push(Action::Redo);
+            }
+            if i.consume_shortcut(&sc(Modifiers::COMMAND, Key::O)) {
+                acts.push(Action::PickFiles);
+            }
+            if i.consume_shortcut(&sc(Modifiers::COMMAND, Key::P)) {
+                acts.push(Action::OpenPrint);
+            }
+            if i.consume_key(Modifiers::NONE, Key::ArrowLeft) && self.page > 0 {
+                acts.push(Action::GoPage(self.page - 1));
+            }
+            if i.consume_key(Modifiers::NONE, Key::ArrowRight) && self.page + 1 < self.doc.pages.len() {
+                acts.push(Action::GoPage(self.page + 1));
+            }
+            if let Some(r) = self.selected {
+                if i.consume_key(Modifiers::NONE, Key::Delete) || i.consume_key(Modifiers::NONE, Key::Backspace) {
+                    acts.push(Action::Clear(r));
+                }
+                if i.consume_key(Modifiers::NONE, Key::R) {
+                    acts.push(Action::Rotate(r, true));
+                }
+                if i.consume_key(Modifiers::SHIFT, Key::R) {
+                    acts.push(Action::Rotate(r, false));
+                }
+                if i.consume_key(Modifiers::NONE, Key::Escape) {
+                    acts.push(Action::Select(None));
+                }
+            }
+        });
+        self.actions.extend(acts);
+    }
+
+    fn draw_toast(&mut self, ctx: &egui::Context) {
+        let Some((text, at)) = &self.toast else { return };
+        let age = at.elapsed();
+        if age > Duration::from_secs(4) {
+            self.toast = None;
+            return;
+        }
+        ctx.request_repaint_after(Duration::from_millis(250));
+        let p = theme::palette(ctx);
+        egui::Area::new(egui::Id::unique("toast"))
+            .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -72.0])
+            .order(egui::Order::Foreground)
+            .interactable(false)
+            .show(ctx, |ui| {
+                egui::Frame::new()
+                    .fill(p.foreground)
+                    .corner_radius(8)
+                    .inner_margin(egui::Margin::symmetric(14, 9))
+                    .show(ui, |ui| {
+                        ui.label(egui::RichText::new(text.as_str()).color(p.background).size(13.0));
+                    });
+            });
+    }
+
+    fn run_demo(&mut self, ctx: &egui::Context) {
+        let Some(demo) = &mut self.demo else { return };
+        demo.frames += 1;
+        let ready = self.loading.is_empty() && demo.frames > 20;
+        if demo.frames == 25 && self.loading.is_empty() {
+            match demo.scene.as_str() {
+                "empty" => {}
+                _ => {
+                    // Xếp sẵn vài ảnh, chừa ô trống cho cảnh "main".
+                    self.doc.auto_fill();
+                    if demo.scene == "main" {
+                        self.doc.clear_cell(CellRef { page: 0, cell: 1 });
+                    }
+                    if demo.scene == "cell" {
+                        self.doc.set_layout(0, bpp_core::LayoutPreset::Grid2x2.layout(), true);
+                        self.selected = Some(CellRef { page: 0, cell: 1 });
+                        if let Some(c) = self.doc.cell_mut(CellRef { page: 0, cell: 1 }) {
+                            c.mode = FitMode::Fit;
+                        }
+                    }
+                    if demo.scene == "print" {
+                        self.doc.set_orientation_landscape();
+                        self.doc.set_layout(0, bpp_core::LayoutPreset::TwoCols.layout(), true);
+                        self.actions.push(Action::OpenPrint);
+                    }
+                    if demo.scene == "printjob" {
+                        // In thật qua máy in đang chọn (trên Linux: máy in giả lập ghi PNG).
+                        self.doc.set_layout(0, bpp_core::LayoutPreset::Grid2x2.layout(), true);
+                        self.doc.setup.margin_mm = 5.0;
+                        self.actions.push(Action::OpenPrint);
+                    }
+                    if demo.scene == "layout" {
+                        self.doc.set_orientation_landscape();
+                        self.doc.set_layout(0, bpp_core::LayoutPreset::TwoCols.layout(), true);
+                        ctx.data_mut(|d| d.insert_temp(egui::Id::unique("demo-open-layout"), true));
+                    }
+                }
+            }
+        }
+        ctx.request_repaint();
+        let demo = self.demo.as_mut().expect("demo");
+        if demo.scene == "printjob" {
+            if demo.frames == 40 && !self.print.settings.printer.is_empty() {
+                self.print.printing = true;
+                self.worker.print(ctx, self.print.settings.clone(), &self.doc);
+            }
+            if demo.frames < 40 || self.print.printing {
+                return;
+            }
+        }
+        if ready && demo.frames > 45 && !demo.requested {
+            demo.requested = true;
+            let out = demo.out.clone();
+            let c2 = ctx.clone();
+            ctx.request_screenshot(move |img| {
+                let [w, h] = img.size;
+                let raw: Vec<u8> = img.pixels.iter().flat_map(|c| c.to_array()).collect();
+                if let Some(buf) = bpp_imaging::image::RgbaImage::from_raw(w as u32, h as u32, raw) {
+                    let _ = buf.save(&out);
+                    log::info!("Đã chụp màn hình {}", out.display());
+                }
+                c2.send_viewport_cmd(egui::ViewportCommand::Close);
+                c2.request_repaint();
+            });
+        }
+        if false {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+}
+
+impl eframe::App for App {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        self.handle_background(&ctx);
+        self.handle_input(&ctx);
+        self.run_demo(&ctx);
+
+        crate::toolbar::show(self, ui);
+        crate::library::show(self, ui);
+        crate::canvas::show(self, ui);
+        crate::print_dialog::show(self, &ctx);
+        self.draw_toast(&ctx);
+        crate::library::draw_drag_preview(self, &ctx);
+
+        let actions = std::mem::take(&mut self.actions);
+        for a in actions {
+            self.apply(&ctx, a);
+        }
+        self.sync_print_settings(&ctx);
+    }
+
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        let printer = (!self.print.settings.printer.is_empty()).then(|| self.print.settings.printer.clone());
+        let s = Settings {
+            setup: self.doc.setup,
+            default_mode: self.doc.default_mode,
+            layout: Some(self.current_layout().clone()),
+            printer,
+            high_quality: self.print.settings.high_quality,
+        };
+        eframe::set_value(storage, KEY, &s);
+    }
+}
+
+/// HWND của cửa sổ chính (để hộp thoại driver máy in nằm trên app).
+fn window_handle(cc: &eframe::CreationContext<'_>) -> isize {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    match cc.window_handle().map(|h| h.as_raw()) {
+        Ok(RawWindowHandle::Win32(h)) => h.hwnd.get(),
+        _ => 0,
+    }
+}
+
+impl PageSetupExt for Document {
+    fn set_orientation_landscape(&mut self) {
+        self.setup = PageSetup { orientation: Orientation::Landscape, ..self.setup };
+    }
+}
+
+trait PageSetupExt {
+    fn set_orientation_landscape(&mut self);
+}

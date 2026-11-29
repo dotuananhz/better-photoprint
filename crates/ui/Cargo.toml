@@ -1,0 +1,14 @@
+[package]
+name = "bpp-ui"
+description = "Bộ UI của Better PhotoPrint: lớp bọc quanh shadcn-egui cộng các widget riêng của app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+egui = { workspace = true }
+shadcn-egui = { workspace = true }
+
+[lints]
+workspace = true

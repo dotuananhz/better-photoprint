@@ -1,0 +1,229 @@
+//! Hộp thoại In: chọn máy in, số bản, chất lượng, 2 mặt, thuộc tính driver,
+//! cảnh báo ảnh mờ và phần ảnh rơi vào lề không in được.
+
+use crate::app::{Action, App};
+use bpp_core::paper::fmt_mm;
+use bpp_core::placement::effective_dpi;
+use bpp_core::{CellRef, Orientation};
+use bpp_ui::widgets::muted_text;
+use bpp_ui::{dialog_footer, icons, theme, Button, ButtonVariant, Dialog, Select, Switch};
+use egui::{Align, Layout, RichText, Ui};
+
+pub fn show(app: &mut App, ctx: &egui::Context) {
+    if !app.print.open {
+        return;
+    }
+    let pages = app.doc.printable_pages();
+    let n_pages = pages.len();
+    let n_photos: usize = pages.iter().map(|&p| app.doc.pages[p].filled()).sum();
+    let orient = match app.doc.setup.orientation {
+        Orientation::Portrait => "dọc",
+        Orientation::Landscape => "ngang",
+    };
+    let desc = format!("{n_pages} trang · {n_photos} ảnh · {} {orient}", app.doc.setup.paper.name());
+    let mut open = app.print.open;
+    Dialog::new("print-dialog", "In ảnh").description(&desc).width(540.0).show(ctx, &mut open, |ui| {
+        if app.print.printing {
+            printing_body(app, ui);
+        } else {
+            settings_body(app, ui);
+        }
+    });
+    if !open && !app.print.printing {
+        app.print.open = false;
+    }
+}
+
+fn row(ui: &mut Ui, label: &str, hint: Option<&str>, add: impl FnOnce(&mut Ui)) {
+    ui.horizontal(|ui| {
+        ui.set_min_height(40.0);
+        ui.label(label);
+        if let Some(h) = hint {
+            muted_text(ui, h);
+        }
+        ui.with_layout(Layout::right_to_left(Align::Center), add);
+    });
+}
+
+fn settings_body(app: &mut App, ui: &mut Ui) {
+    let ctx = ui.ctx().clone();
+    // ---- máy in ----
+    if app.printers.is_empty() {
+        let msg = if app.printers_loaded { "Không tìm thấy máy in nào trên máy" } else { "Đang tìm máy in…" };
+        row(ui, "Máy in", None, |ui| {
+            muted_text(ui, msg);
+        });
+    } else {
+        let names: Vec<String> = app
+            .printers
+            .iter()
+            .map(|p| if p.is_default { format!("{} (mặc định)", p.name) } else { p.name.clone() })
+            .collect();
+        let refs: Vec<&str> = names.iter().map(|s| s.as_str()).collect();
+        let mut idx = app.print.printer_idx;
+        row(ui, "Máy in", None, |ui| {
+            if ui.add(Select::new("printer", &mut idx, &refs).width(300.0)).changed() {
+                app.print.printer_idx = idx;
+                app.print.settings.printer = app.printers[idx].name.clone();
+                app.print.settings.driver_devmode = None;
+                app.print.settings.keep_driver_paper = false;
+            }
+        });
+    }
+
+    // ---- số bản ----
+    row(ui, "Số bản", None, |ui| {
+        let c = &mut app.print.settings.copies;
+        if ui.add(Button::new("+").variant(ButtonVariant::Outline)).clicked() {
+            *c = (*c + 1).min(99);
+        }
+        ui.label(RichText::new(format!("{c}")).size(15.0));
+        if ui.add(Button::new("−").variant(ButtonVariant::Outline)).clicked() {
+            *c = c.saturating_sub(1).max(1);
+        }
+    });
+
+    row(ui, "Chất lượng cao", Some("(chậm hơn, đẹp hơn)"), |ui| {
+        ui.add(Switch::new(&mut app.print.settings.high_quality));
+    });
+
+    let caps = app.print.metrics.as_ref().map(|(_, _, c)| *c).unwrap_or_default();
+    let duplex_hint = if caps.duplex { "(lật theo cạnh dài)" } else { "(máy in không hỗ trợ)" };
+    row(ui, "In 2 mặt", Some(duplex_hint), |ui| {
+        ui.add_enabled(caps.duplex, Switch::new(&mut app.print.settings.duplex));
+    });
+    if !caps.duplex {
+        app.print.settings.duplex = false;
+    }
+
+    row(ui, "Loại giấy, không viền…", Some("(thiết lập riêng của máy in)"), |ui| {
+        let enabled = !app.print.settings.printer.is_empty();
+        if ui
+            .add_enabled(enabled, Button::new("Thuộc tính máy in…").icon(icons::SETTINGS_2).variant(ButtonVariant::Outline))
+            .clicked()
+        {
+            match bpp_print_win::edit_driver_settings(app.hwnd, &mut app.print.settings) {
+                Ok(true) => app.toast("Đã lưu thiết lập của máy in"),
+                Ok(false) => {}
+                Err(e) => app.print.error = Some(e.to_string()),
+            }
+            app.sync_print_settings(&ctx);
+        }
+    });
+
+    // ---- cảnh báo ----
+    ui.add_space(6.0);
+    for w in warnings(app) {
+        warning(ui, &w.0, w.1.as_ref().map(|(label, _)| label.as_str()), |a| {
+            if let Some((_, act)) = &w.1 {
+                a.push(act.clone());
+            }
+        }, app);
+    }
+    if let Some(e) = app.print.error.clone() {
+        ui.add_space(6.0);
+        egui::Frame::new()
+            .fill(theme::palette(ui.ctx()).destructive.gamma_multiply(0.10))
+            .corner_radius(8)
+            .inner_margin(egui::Margin::symmetric(12, 8))
+            .show(ui, |ui| {
+                ui.label(RichText::new(format!("Không in được: {e}")).color(theme::palette(ui.ctx()).destructive));
+            });
+    }
+
+    dialog_footer(ui, |ui| {
+        if ui.add(Button::new("Huỷ").variant(ButtonVariant::Outline)).clicked() {
+            app.print.open = false;
+        }
+        let n = app.doc.printable_pages().len();
+        let ready = !app.print.settings.printer.is_empty() && n > 0;
+        if ui.add_enabled(ready, Button::new(format!("In {n} trang")).icon(icons::PRINTER)).clicked() {
+            app.print.printing = true;
+            app.print.error = None;
+            app.print.progress = None;
+            app.worker.print(&ctx, app.print.settings.clone(), &app.doc);
+        }
+    });
+}
+
+fn printing_body(app: &mut App, ui: &mut Ui) {
+    let (page, total) = app.print.progress.unwrap_or((0, app.doc.printable_pages().len()));
+    ui.add_space(8.0);
+    ui.label(format!("Đang in trang {} / {}…", page + 1, total.max(1)));
+    ui.add_space(8.0);
+    ui.add(egui::ProgressBar::new((page as f32 + 0.5) / total.max(1) as f32).desired_height(6.0));
+    ui.add_space(4.0);
+    muted_text(ui, "Ảnh được dựng ở độ phân giải của máy in nên có thể mất vài giây mỗi trang.");
+    dialog_footer(ui, |ui| {
+        if ui.add(Button::new("Huỷ in").variant(ButtonVariant::Outline)).clicked() {
+            app.worker.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    });
+}
+
+type Warning = (String, Option<(String, Action)>);
+
+fn warnings(app: &App) -> Vec<Warning> {
+    let mut out = Vec::new();
+    // Ảnh độ phân giải thấp.
+    for page in app.doc.printable_pages() {
+        for cell in 0..app.doc.pages[page].cells.len() {
+            if let Some((pl, c, photo)) = app.doc.placement(CellRef { page, cell }) {
+                let dpi = effective_dpi(&pl, photo.width, photo.height, c.rotation);
+                if dpi < 150.0 {
+                    out.push((
+                        format!("Ảnh {} (trang {}) chỉ đạt {} DPI ở kích thước này, có thể bị mờ.", photo.name, page + 1, dpi.round() as i32),
+                        None,
+                    ));
+                }
+            }
+        }
+    }
+    // Ảnh rơi vào lề máy in không in được.
+    if let Some(m) = app.current_metrics() {
+        let cut = app.doc.printable_pages().iter().any(|&page| {
+            app.doc.cell_rects(page).iter().enumerate().any(|(i, r)| {
+                app.doc.pages[page].cells[i].is_some()
+                    && (r.x < m.printable.x - 0.2
+                        || r.y < m.printable.y - 0.2
+                        || r.right() > m.printable.right() + 0.2
+                        || r.bottom() > m.printable.bottom() + 0.2)
+            })
+        });
+        if cut {
+            let need = [m.printable.x, m.printable.y, m.paper_w_mm - m.printable.right(), m.paper_h_mm - m.printable.bottom()]
+                .into_iter()
+                .fold(0.0f32, f32::max)
+                .ceil();
+            out.push((
+                format!(
+                    "Máy in không in được sát mép (~{} mm). Phần ảnh nằm trong vùng đỏ sẽ bị mất; đặt lề {} mm để giữ trọn ảnh, hoặc bật in không viền trong Thuộc tính máy in.",
+                    fmt_mm(need),
+                    fmt_mm(need)
+                ),
+                Some((format!("Đặt lề {} mm", fmt_mm(need)), Action::SetMargin(need))),
+            ));
+        }
+    }
+    out
+}
+
+fn warning(ui: &mut Ui, text: &str, button: Option<&str>, on_click: impl FnOnce(&mut App), app: &mut App) {
+    egui::Frame::new()
+        .fill(egui::Color32::from_rgb(255, 251, 235))
+        .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(253, 230, 138)))
+        .corner_radius(8)
+        .inner_margin(egui::Margin::symmetric(12, 8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(format!("⚠ {text}")).color(egui::Color32::from_rgb(146, 64, 14)).size(12.5));
+            });
+            if let Some(b) = button {
+                if ui.add(Button::new(b).variant(ButtonVariant::Outline)).clicked() {
+                    on_click(app);
+                }
+            }
+        });
+    ui.add_space(6.0);
+}

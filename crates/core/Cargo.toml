@@ -1,0 +1,13 @@
+[package]
+name = "bpp-core"
+description = "Mô hình dữ liệu và layout engine của Better PhotoPrint (không phụ thuộc UI hay Windows)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+
+[lints]
+workspace = true

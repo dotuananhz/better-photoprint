@@ -1,0 +1,14 @@
+[package]
+name = "bpp-imaging"
+description = "Đọc ảnh, xoay theo EXIF, tạo thumbnail và dựng bitmap cho từng ô khi in"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+bpp-core = { workspace = true }
+image = { workspace = true }
+
+[lints]
+workspace = true

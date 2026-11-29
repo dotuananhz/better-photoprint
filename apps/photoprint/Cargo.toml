@@ -1,0 +1,28 @@
+[package]
+name = "better-photoprint"
+description = "Better PhotoPrint: xếp nhiều ảnh lên một tờ giấy và in đúng kích thước"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "better-photoprint"
+path = "src/main.rs"
+
+[dependencies]
+bpp-core = { workspace = true }
+bpp-imaging = { workspace = true }
+bpp-print-win = { workspace = true }
+bpp-ui = { workspace = true }
+eframe = { workspace = true }
+egui = { workspace = true }
+serde = { workspace = true }
+log = { workspace = true }
+env_logger = { workspace = true }
+rayon = { workspace = true }
+rfd = { workspace = true }
+raw-window-handle = { workspace = true }
+
+[lints]
+workspace = true

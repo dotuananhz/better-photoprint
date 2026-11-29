@@ -1,0 +1,16 @@
+[package]
+name = "ui-gallery"
+description = "Trưng bày mọi component của bpp-ui ở các trạng thái, để thử từng widget riêng"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+bpp-ui = { workspace = true }
+eframe = { workspace = true }
+egui = { workspace = true }
+
+[lints]
+workspace = true

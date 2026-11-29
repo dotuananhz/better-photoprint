@@ -1,0 +1,20 @@
+[package]
+name = "bpp-print-win"
+description = "In ảnh ra máy in Windows bằng Win32 GDI. Mọi mã unsafe của app nằm trong crate này."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+bpp-core = { workspace = true }
+image = { workspace = true }
+log = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Graphics_Printing",
+    "Win32_Storage_Xps",
+] }

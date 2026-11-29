@@ -1,0 +1,232 @@
+//! Bố cục chia ô: một lưới có trọng số hàng/cột, mỗi ô có thể chiếm nhiều
+//! hàng hoặc nhiều cột (như Snap Layouts của Windows 11).
+
+use crate::geometry::RectMm;
+use serde::{Deserialize, Serialize};
+
+/// Một ô trong lưới.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CellSpec {
+    pub row: u8,
+    pub col: u8,
+    pub row_span: u8,
+    pub col_span: u8,
+}
+
+impl CellSpec {
+    pub const fn at(row: u8, col: u8) -> Self {
+        Self { row, col, row_span: 1, col_span: 1 }
+    }
+
+    pub const fn span(row: u8, col: u8, row_span: u8, col_span: u8) -> Self {
+        Self { row, col, row_span, col_span }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct GridLayout {
+    /// Tên hiển thị, ví dụ "2 hàng" hoặc "3 × 2".
+    pub name: String,
+    pub row_weights: Vec<f32>,
+    pub col_weights: Vec<f32>,
+    /// Các ô theo thứ tự đọc (trái sang phải, trên xuống dưới).
+    pub cells: Vec<CellSpec>,
+}
+
+impl GridLayout {
+    /// Lưới đều `rows` x `cols`.
+    pub fn uniform(rows: u8, cols: u8) -> Self {
+        let rows = rows.clamp(1, 12);
+        let cols = cols.clamp(1, 12);
+        let mut cells = Vec::with_capacity(rows as usize * cols as usize);
+        for r in 0..rows {
+            for c in 0..cols {
+                cells.push(CellSpec::at(r, c));
+            }
+        }
+        let n = rows as usize * cols as usize;
+        let name = match (rows, cols) {
+            (1, 1) => "1 ô".to_string(),
+            (1, c) => format!("{c} cột"),
+            (r, 1) => format!("{r} hàng"),
+            _ => format!("{n} ô ({rows} × {cols})"),
+        };
+        Self {
+            name,
+            row_weights: vec![1.0; rows as usize],
+            col_weights: vec![1.0; cols as usize],
+            cells,
+        }
+    }
+
+    pub fn rows(&self) -> usize {
+        self.row_weights.len()
+    }
+
+    pub fn cols(&self) -> usize {
+        self.col_weights.len()
+    }
+
+    pub fn cell_count(&self) -> usize {
+        self.cells.len()
+    }
+
+    /// Toạ độ mm của từng ô trong `area`, cách nhau `gap` mm.
+    pub fn cell_rects(&self, area: RectMm, gap: f32) -> Vec<RectMm> {
+        let gap = gap.max(0.0);
+        let xs = tracks(area.x, area.w, gap, &self.col_weights);
+        let ys = tracks(area.y, area.h, gap, &self.row_weights);
+        self.cells
+            .iter()
+            .map(|c| {
+                let c0 = (c.col as usize).min(xs.len() - 1);
+                let c1 = (c.col as usize + c.col_span.max(1) as usize - 1).min(xs.len() - 1);
+                let r0 = (c.row as usize).min(ys.len() - 1);
+                let r1 = (c.row as usize + c.row_span.max(1) as usize - 1).min(ys.len() - 1);
+                let (x0, _) = xs[c0];
+                let (x1s, x1w) = xs[c1];
+                let (y0, _) = ys[r0];
+                let (y1s, y1h) = ys[r1];
+                RectMm::new(x0, y0, x1s + x1w - x0, y1s + y1h - y0)
+            })
+            .collect()
+    }
+
+    /// Các ô theo toạ độ chuẩn hoá 0..1 (dùng để vẽ hình minh hoạ).
+    pub fn normalized_rects(&self, gap_frac: f32) -> Vec<RectMm> {
+        self.cell_rects(RectMm::new(0.0, 0.0, 1.0, 1.0), gap_frac)
+    }
+}
+
+/// Chia đoạn `[start, start + len]` thành các rãnh theo trọng số, có khe `gap`.
+/// Trả về (vị trí bắt đầu, độ dài) của mỗi rãnh.
+fn tracks(start: f32, len: f32, gap: f32, weights: &[f32]) -> Vec<(f32, f32)> {
+    let n = weights.len().max(1);
+    let total_w: f32 = weights.iter().map(|w| w.max(0.0)).sum::<f32>().max(f32::EPSILON);
+    let usable = (len - gap * (n as f32 - 1.0)).max(0.0);
+    let mut out = Vec::with_capacity(n);
+    let mut pos = start;
+    for w in weights {
+        let size = usable * w.max(0.0) / total_w;
+        out.push((pos, size));
+        pos += size + gap;
+    }
+    if out.is_empty() {
+        out.push((start, len));
+    }
+    out
+}
+
+/// Các bố cục dựng sẵn trong bảng "Chia ô".
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LayoutPreset {
+    Single,
+    TwoCols,
+    TwoRows,
+    OnePlusTwo,
+    TwoPlusOne,
+    SplitTwoOne,
+    Grid2x2,
+    Grid2x3,
+    Grid3x2,
+    ThreeCols,
+    ThreeRows,
+    Grid3x3,
+}
+
+impl LayoutPreset {
+    pub const ALL: [LayoutPreset; 12] = [
+        LayoutPreset::Single,
+        LayoutPreset::TwoCols,
+        LayoutPreset::TwoRows,
+        LayoutPreset::OnePlusTwo,
+        LayoutPreset::TwoPlusOne,
+        LayoutPreset::SplitTwoOne,
+        LayoutPreset::Grid2x2,
+        LayoutPreset::Grid2x3,
+        LayoutPreset::Grid3x2,
+        LayoutPreset::ThreeCols,
+        LayoutPreset::ThreeRows,
+        LayoutPreset::Grid3x3,
+    ];
+
+    pub fn layout(self) -> GridLayout {
+        let named = |mut g: GridLayout, name: &str| {
+            g.name = name.to_string();
+            g
+        };
+        match self {
+            LayoutPreset::Single => GridLayout::uniform(1, 1),
+            LayoutPreset::TwoCols => named(GridLayout::uniform(1, 2), "2 cột"),
+            LayoutPreset::TwoRows => named(GridLayout::uniform(2, 1), "2 hàng"),
+            LayoutPreset::OnePlusTwo => GridLayout {
+                name: "1 + 2".into(),
+                row_weights: vec![1.0, 1.0],
+                col_weights: vec![1.0, 1.0],
+                cells: vec![CellSpec::span(0, 0, 2, 1), CellSpec::at(0, 1), CellSpec::at(1, 1)],
+            },
+            LayoutPreset::TwoPlusOne => GridLayout {
+                name: "2 + 1".into(),
+                row_weights: vec![1.0, 1.0],
+                col_weights: vec![1.0, 1.0],
+                cells: vec![CellSpec::at(0, 0), CellSpec::span(0, 1, 2, 1), CellSpec::at(1, 0)],
+            },
+            LayoutPreset::SplitTwoOne => GridLayout {
+                name: "Lệch 2 : 1".into(),
+                row_weights: vec![1.0],
+                col_weights: vec![2.0, 1.0],
+                cells: vec![CellSpec::at(0, 0), CellSpec::at(0, 1)],
+            },
+            LayoutPreset::Grid2x2 => GridLayout::uniform(2, 2),
+            LayoutPreset::Grid2x3 => GridLayout::uniform(2, 3),
+            LayoutPreset::Grid3x2 => GridLayout::uniform(3, 2),
+            LayoutPreset::ThreeCols => GridLayout::uniform(1, 3),
+            LayoutPreset::ThreeRows => GridLayout::uniform(3, 1),
+            LayoutPreset::Grid3x3 => GridLayout::uniform(3, 3),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn approx(a: f32, b: f32) -> bool {
+        (a - b).abs() < 0.01
+    }
+
+    #[test]
+    fn two_a5_on_a4_portrait() {
+        // A4 dọc, không lề, không khe: 2 hàng = 2 ô 210 x 148.5 mm.
+        let rects = LayoutPreset::TwoRows
+            .layout()
+            .cell_rects(RectMm::new(0.0, 0.0, 210.0, 297.0), 0.0);
+        assert_eq!(rects.len(), 2);
+        assert!(approx(rects[0].w, 210.0) && approx(rects[0].h, 148.5));
+        assert!(approx(rects[1].y, 148.5));
+    }
+
+    #[test]
+    fn gap_is_between_cells_only() {
+        let rects = GridLayout::uniform(1, 2).cell_rects(RectMm::new(10.0, 10.0, 100.0, 50.0), 4.0);
+        assert!(approx(rects[0].x, 10.0) && approx(rects[0].w, 48.0));
+        assert!(approx(rects[1].x, 62.0) && approx(rects[1].right(), 110.0));
+    }
+
+    #[test]
+    fn spans_cover_gap() {
+        let rects = LayoutPreset::OnePlusTwo
+            .layout()
+            .cell_rects(RectMm::new(0.0, 0.0, 100.0, 100.0), 2.0);
+        assert!(approx(rects[0].h, 100.0));
+        assert!(approx(rects[1].h, 49.0) && approx(rects[2].y, 51.0));
+    }
+
+    #[test]
+    fn weights() {
+        let rects = LayoutPreset::SplitTwoOne
+            .layout()
+            .cell_rects(RectMm::new(0.0, 0.0, 300.0, 100.0), 0.0);
+        assert!(approx(rects[0].w, 200.0) && approx(rects[1].w, 100.0));
+    }
+}
