@@ -34,6 +34,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     }
 }
 
+/// Height of the warning list before it scrolls: about three one-line warnings.
+/// (Each one is ~64 px with its spacing; the extra bit shows the next one starts.)
+const WARNINGS_MAX_HEIGHT: f32 = 204.0;
+
 fn row(ui: &mut Ui, label: &str, hint: Option<&str>, add: impl FnOnce(&mut Ui)) {
     ui.horizontal(|ui| {
         ui.set_min_height(40.0);
@@ -147,12 +151,26 @@ fn settings_body(app: &mut App, ui: &mut Ui) {
 
     // ---- warnings ----
     ui.add_space(6.0);
-    for w in warnings(app) {
-        warning(ui, &w.0, w.1.as_ref().map(|(label, _)| label.as_str()), |a| {
-            if let Some((_, act)) = &w.1 {
-                a.push(act.clone());
-            }
-        }, app);
+    let list = warnings(app);
+    if !list.is_empty() {
+        // About three warnings tall, then it scrolls, so a long list of low-DPI
+        // photos cannot push the dialog off the screen.
+        // Solid scrollbar (not egui's hover-only floating one) so it is obvious there is more.
+        ui.style_mut().spacing.scroll = egui::style::ScrollStyle::solid();
+        egui::ScrollArea::vertical()
+            .id_salt("print-warnings")
+            .max_height(WARNINGS_MAX_HEIGHT)
+            .auto_shrink([false, true])
+            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
+            .show(ui, |ui| {
+                for w in &list {
+                    warning(ui, &w.0, w.1.as_ref().map(|(label, _)| label.as_str()), |a| {
+                        if let Some((_, act)) = &w.1 {
+                            a.push(act.clone());
+                        }
+                    }, app);
+                }
+            });
     }
     if let Some(e) = app.print.error.clone() {
         ui.add_space(6.0);
@@ -232,7 +250,8 @@ fn warnings(app: &App) -> Vec<Warning> {
                 .into_iter()
                 .fold(0.0f32, f32::max)
                 .ceil();
-            out.push((
+            // First in the list: it has a fix button and must not hide behind DPI warnings.
+            out.insert(0, (
                 format!(
                     "Máy in không in được sát mép (~{} mm). Phần ảnh nằm trong vùng đỏ sẽ bị mất; đặt lề {} mm để giữ trọn ảnh, hoặc bật in không viền trong Cài đặt khác.",
                     fmt_mm(need),
