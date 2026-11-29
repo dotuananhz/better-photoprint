@@ -80,7 +80,7 @@ fn body(app: &mut App, ui: &mut Ui) {
     let p = theme::palette(ui.ctx());
     ui.horizontal(|ui| {
         let (rect, _) = ui.allocate_exact_size(egui::vec2(52.0, 52.0), egui::Sense::hover());
-        icons::paint_logo(ui.painter(), rect, &icons::PRINTER, p.brand);
+        icons::paint_logo(ui.painter(), rect, p.brand);
         ui.add_space(6.0);
         ui.vertical(|ui| {
             ui.add_space(4.0);

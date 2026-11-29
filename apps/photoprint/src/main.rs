@@ -32,9 +32,7 @@ fn main() -> eframe::Result {
             // and has its own minimize / maximize / close buttons.
             .with_decorations(false)
             .with_resizable(true)
-            .with_icon(std::sync::Arc::new(
-                bpp_ui::icons::logo_icon_data(&bpp_ui::icons::PRINTER, 256, [24, 24, 27]).unwrap_or_default(),
-            )),
+            .with_icon(std::sync::Arc::new(bpp_ui::icons::app_icon_data(256).unwrap_or_default())),
         renderer,
         ..Default::default()
     };

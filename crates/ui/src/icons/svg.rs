@@ -400,32 +400,64 @@ pub fn rasterize(paths: &[sk::Path], px: u32, stroke_width: f32) -> Option<egui:
     Some(egui::ColorImage::new([px as usize, px as usize], pixels))
 }
 
-/// Square `px` × `px` logo: rounded tile of color `bg`, white icon in the middle.
-/// Returns non-premultiplied RGBA (the format window icons need).
-pub fn logo_rgba(paths: &[sk::Path], px: u32, bg: [u8; 3]) -> Option<Vec<u8>> {
+/// Colors of the app logo (RGB).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct LogoColors {
+    pub tile: [u8; 3],
+    pub ink: [u8; 3],
+    pub badge: [u8; 3],
+    pub letter: [u8; 3],
+}
+
+/// The letter "B" of the logo badge, drawn with strokes like a Lucide icon (24 grid).
+const LETTER_B: &str = r#"<path d="M7.5 5.5h5.5a3.25 3.25 0 0 1 0 6.5H7.5z"/><path d="M7.5 12h6.5a3.25 3.25 0 0 1 0 6.5H7.5z"/>"#;
+
+/// The app logo, `px` × `px`: rounded tile, printer (`printer` paths, 24 grid) and a round
+/// "B" badge in the bottom-right corner. Laid out on a 100-unit square, matching the
+/// design canvas: printer at (14, 14) scaled to 58 units, badge centered at (77, 77).
+pub fn app_logo_pixmap(printer: &[sk::Path], px: u32, c: LogoColors) -> Option<sk::Pixmap> {
     let mut pixmap = sk::Pixmap::new(px, px)?;
-    let s = px as f32;
+    let k = px as f32 / 100.0;
+    let paint = |rgb: [u8; 3]| {
+        let mut p = sk::Paint::default();
+        p.set_color_rgba8(rgb[0], rgb[1], rgb[2], 255);
+        p.anti_alias = true;
+        p
+    };
+    let unit = sk::Transform::from_scale(k, k);
+    let stroke = |width: f32| sk::Stroke { width, line_cap: sk::LineCap::Round, line_join: sk::LineJoin::Round, ..Default::default() };
+
     let mut pb = sk::PathBuilder::new();
-    rounded_rect(&mut pb, 0.0, 0.0, s, s, s * 0.22);
-    let mut fill = sk::Paint::default();
-    fill.set_color_rgba8(bg[0], bg[1], bg[2], 255);
-    fill.anti_alias = true;
-    pixmap.fill_path(&pb.finish()?, &fill, sk::FillRule::Winding, sk::Transform::identity(), None);
-    // The icon takes 62% of the side, centered.
-    let scale = s * 0.62 / 24.0;
-    let offset = s * 0.19;
-    let transform = sk::Transform::from_row(scale, 0.0, 0.0, scale, offset, offset);
-    let mut paint = sk::Paint::default();
-    paint.set_color_rgba8(255, 255, 255, 255);
-    paint.anti_alias = true;
-    let stroke = sk::Stroke { width: 2.0, line_cap: sk::LineCap::Round, line_join: sk::LineJoin::Round, ..Default::default() };
-    for p in paths {
-        pixmap.stroke_path(p, &paint, &stroke, transform, None);
+    rounded_rect(&mut pb, 0.0, 0.0, 100.0, 100.0, 22.0);
+    pixmap.fill_path(&pb.finish()?, &paint(c.tile), sk::FillRule::Winding, unit, None);
+
+    let printer_at = unit.pre_translate(14.0, 14.0).pre_scale(58.0 / 24.0, 58.0 / 24.0);
+    for p in printer {
+        pixmap.stroke_path(p, &paint(c.ink), &stroke(2.0), printer_at, None);
     }
-    Some(pixmap.pixels().iter().flat_map(|c| {
-        let c = c.demultiply();
-        [c.red(), c.green(), c.blue(), c.alpha()]
-    }).collect())
+
+    // Badge with a ring of the tile color, so it stands apart from the printer behind it.
+    for (r, rgb) in [(23.5, c.tile), (18.5, c.badge)] {
+        let circle = sk::PathBuilder::from_circle(77.0, 77.0, r)?;
+        pixmap.fill_path(&circle, &paint(rgb), sk::FillRule::Winding, unit, None);
+    }
+    let letter_at = unit.pre_translate(59.6, 60.2).pre_scale(1.4, 1.4);
+    for p in parse(LETTER_B).ok()? {
+        pixmap.stroke_path(&p, &paint(c.letter), &stroke(2.6), letter_at, None);
+    }
+    Some(pixmap)
+}
+
+/// Non-premultiplied RGBA of a pixmap (the format window icons and PNG export need).
+pub fn unpremultiplied_rgba(pixmap: &sk::Pixmap) -> Vec<u8> {
+    pixmap
+        .pixels()
+        .iter()
+        .flat_map(|c| {
+            let c = c.demultiply();
+            [c.red(), c.green(), c.blue(), c.alpha()]
+        })
+        .collect()
 }
 
 #[cfg(test)]

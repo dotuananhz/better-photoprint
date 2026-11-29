@@ -89,19 +89,52 @@ pub fn paint_icon(painter: &egui::Painter, rect: Rect, icon: &Icon, color: Color
     }
 }
 
-/// App logo (window / taskbar icon): white `icon` on a rounded tile of color `bg`.
-pub fn logo_icon_data(icon: &Icon, px: u32, bg: [u8; 3]) -> Option<egui::IconData> {
-    let paths = svg::parse(icon.svg).ok()?;
-    let rgba = svg::logo_rgba(&paths, px, bg)?;
+pub use svg::LogoColors;
+
+/// Accent of the logo's "B" badge.
+pub const LOGO_ACCENT: [u8; 3] = [37, 99, 235];
+
+/// Logo colors on a tile of color `tile` (graphite for the window icon).
+pub fn logo_colors(tile: [u8; 3]) -> LogoColors {
+    LogoColors { tile, ink: [255, 255, 255], badge: LOGO_ACCENT, letter: [255, 255, 255] }
+}
+
+/// The app logo as RGBA, `px` × `px` (window icon, PNG/ICO export).
+pub fn app_logo_rgba(px: u32, colors: LogoColors) -> Option<Vec<u8>> {
+    let printer = svg::parse(PRINTER.svg).ok()?;
+    let pixmap = svg::app_logo_pixmap(&printer, px, colors)?;
+    Some(svg::unpremultiplied_rgba(&pixmap))
+}
+
+/// Window / taskbar icon: the logo on its graphite tile.
+pub fn app_icon_data(px: u32) -> Option<egui::IconData> {
+    let rgba = app_logo_rgba(px, logo_colors([24, 24, 27]))?;
     Some(egui::IconData { rgba, width: px, height: px })
 }
 
-/// Logo drawn in the UI (left end of the toolbar).
-pub fn paint_logo(painter: &egui::Painter, rect: Rect, icon: &Icon, bg: Color32) {
+type LogoCache = Arc<Mutex<HashMap<(u32, LogoColors), Option<TextureHandle>>>>;
+
+/// Logo drawn in the UI (toolbar, About dialog), on a tile of color `tile`.
+pub fn paint_logo(painter: &egui::Painter, rect: Rect, tile: Color32) {
+    let ctx = painter.ctx();
     let side = rect.width().min(rect.height());
-    let r = Rect::from_center_size(rect.center(), Vec2::splat(side));
-    painter.rect_filled(r, egui::CornerRadius::same((side * 0.22) as u8), bg);
-    paint_icon(painter, r.shrink(side * 0.19), icon, Color32::WHITE, 2.0);
+    let px = (side * ctx.pixels_per_point()).round().max(1.0) as u32;
+    let colors = logo_colors([tile.r(), tile.g(), tile.b()]);
+    let cache: LogoCache = ctx.data_mut(|d| d.get_temp_mut_or_default::<LogoCache>(egui::Id::unique("bpp-ui-logo-cache")).clone());
+    let tex = {
+        let mut map = cache.lock().unwrap_or_else(|e| e.into_inner());
+        map.entry((px, colors))
+            .or_insert_with(|| {
+                let rgba = app_logo_rgba(px, colors)?;
+                let img = egui::ColorImage::from_rgba_unmultiplied([px as usize, px as usize], &rgba);
+                Some(ctx.load_texture(format!("app-logo-{px}"), img, TextureOptions::LINEAR))
+            })
+            .clone()
+    };
+    if let Some(tex) = tex {
+        let r = Rect::from_center_size(rect.center(), Vec2::splat(side));
+        painter.image(tex.id(), r, Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
+    }
 }
 
 /// A standalone icon widget.

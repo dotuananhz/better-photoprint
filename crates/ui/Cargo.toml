@@ -12,5 +12,9 @@ log = { workspace = true }
 # Rasterize SVG icons at the exact displayed pixel size.
 tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd"] }
 
+[dev-dependencies]
+# Only for examples/export_logo.rs (PNG encoding of the app icon).
+image = { workspace = true }
+
 [lints]
 workspace = true

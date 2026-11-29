@@ -29,7 +29,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             ui.horizontal_centered(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 let (logo, _) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::hover());
-                icons::paint_logo(ui.painter(), logo, &icons::PRINTER, p.brand);
+                icons::paint_logo(ui.painter(), logo, p.brand);
                 paper_controls(app, ui);
                 ui.add(Separator::new().vertical());
                 layout_button(app, ui);

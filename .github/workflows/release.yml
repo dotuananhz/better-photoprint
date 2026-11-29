@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag cần phát hành (ví dụ v0.2.0), tag phải có sẵn"
+        description: "Tag to release (for example v0.2.0); the tag must already exist"
         required: true
 
 permissions:
@@ -47,6 +47,7 @@ jobs:
           New-Item -ItemType Directory -Path "dist/$name" | Out-Null
           Copy-Item target/release/better-photoprint.exe "dist/$name/Better PhotoPrint.exe"
           Copy-Item README.md "dist/$name/"
+          Copy-Item LICENSE.md "dist/$name/"
           Compress-Archive -Path "dist/$name/*" -DestinationPath "dist/$name.zip"
           "ZIP=dist/$name.zip" | Out-File -FilePath $env:GITHUB_ENV -Append
 

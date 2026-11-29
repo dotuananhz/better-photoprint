@@ -1,76 +1,87 @@
-# Better PhotoPrint
+<p align="center">
+  <img src="apps/photoprint/assets/icon-512.png" width="128" height="128" alt="Better PhotoPrint icon">
+</p>
 
-App Windows viết bằng Rust để xếp nhiều ảnh lên một tờ giấy (ví dụ 2 ảnh A5 trên một tờ A4) và in đúng kích thước thật, việc mà hộp thoại in ảnh của Windows 11 không làm được.
+<h1 align="center">Better PhotoPrint</h1>
 
-## Chạy thử
+<p align="center">Put several photos on one sheet of paper and print them at their real size.</p>
 
-Cần Rust bản ổn định (1.95 trở lên) và bộ build MSVC (Visual Studio Build Tools, mục "Desktop development with C++").
+---
 
-```powershell
-cargo run --release -p better-photoprint   # app chính
-cargo run -p ui-gallery                    # trưng bày các component giao diện
-cargo test --workspace                     # test
-```
+Windows' built-in photo printing only offers a few fixed layouts and often shrinks or crops your photos. Better PhotoPrint lets you decide exactly how a page is split, which photo goes where, and prints every photo at the size you see on screen. Two A5 photos on one A4 sheet, four 10 × 15 cm prints on Letter paper, a passport-style grid: all in a few clicks.
 
-File chạy nằm ở `target\release\better-photoprint.exe`, không cần cài thêm gì.
+The app's interface is in Vietnamese. This guide gives the Vietnamese name of each button in quotes, with its English meaning.
 
-## Cách dùng
+## Download and install
 
-- Mở app là có sẵn tờ A4 dọc chia 2 hàng (2 ảnh A5). Đổi khổ giấy, Dọc/Ngang, lề và khoảng cách trên thanh công cụ.
-- **Chia ô** mở bảng bố cục (1 ô, 2 cột, 2 hàng, 1+2, 2×2, 3×3…) hoặc tự nhập số hàng × cột.
-- Kéo ảnh (hoặc cả thư mục) từ Explorer thả vào bất kỳ đâu trong app, hoặc bấm **Thêm ảnh** (Ctrl+O). Bấm đúp một ảnh để đặt vào ô trống kế tiếp. Kéo ảnh từ cột phải vào ô; kéo ô này sang ô khác để đổi chỗ.
-- Bấm vào một ô để hiện thanh công cụ của ô: Xoay trái/phải (Shift+R / R), Vừa ô, Lấp đầy, Kéo giãn, Thu nhỏ/Phóng to (hoặc cuộn chuột), Bỏ ảnh. Ở chế độ Lấp đầy, kéo trong ô để chọn phần ảnh hiện ra. Delete để bỏ ảnh khỏi ô.
-- **In** (Ctrl+P): chọn trang cần in (tất cả, trang đang xem, hoặc tự nhập như `1-3, 5`), máy in, số bản, in màu hoặc đen trắng, in 2 mặt, và nút Cài đặt khác (thuộc tính máy in) để chọn loại giấy hoặc in không viền. App báo trước ảnh có độ phân giải thấp và phần ảnh rơi vào vùng sát mép mà máy in không in được (vùng đỏ trên bản xem trước).
-- Bấm vào ảnh trong danh sách để chọn (Shift+bấm để chọn một dãy), rồi bấm **Xoá** hoặc phím Delete để xoá nhiều ảnh cùng lúc.
-- Ctrl+Z / Ctrl+Y để hoàn tác / làm lại.
-- Nếu app bị đứng, file `%TEMP%\better-photoprint\treo.log` ghi lại app đang kẹt ở bước nào.
+1. Open the [Releases page](https://github.com/dotuananhz/better-photoprint/releases/latest).
+2. Download `BetterPhotoPrint-<version>-windows-x64.zip`.
+3. Unzip it anywhere (for example into `Documents`) and run **Better PhotoPrint.exe**.
 
-## Cấu trúc
+Nothing else needs to be installed. Windows 10 or 11 (64-bit) is required.
 
-| Thư mục | Nội dung |
+The app is not code-signed, so the first time you run it Windows SmartScreen may show "Windows protected your PC". Click **More info**, then **Run anyway**.
+
+## Print your first page
+
+1. **Pick the paper.** On the toolbar choose the paper size ("Khổ giấy"), portrait or landscape ("Dọc" / "Ngang"), the margin ("Lề") and the spacing between photos ("Khoảng cách").
+2. **Split the page.** Click **"Chia ô"** (layout) and pick a layout: one photo, 2 columns, 2 rows, 1 + 2, 2 × 2, 3 × 3 and more, or type your own number of rows and columns.
+3. **Add photos.** Drag photos or a whole folder from File Explorer onto the window, or click **"Thêm ảnh"** (add photos, Ctrl+O). They appear in the list on the right.
+4. **Place them.** Drag a photo from the list into a cell. Double-click a photo to drop it into the next empty cell. Drag one cell onto another to swap them.
+5. **Print.** Click **"In"** (print, Ctrl+P), check the settings and print.
+
+New pages are added automatically when you place more photos than fit, and you can add or remove pages with the bar under the page.
+
+## Adjust a photo
+
+Click a photo on the page to show its toolbar:
+
+| Button | What it does |
 | --- | --- |
-| `crates/core` | Khổ giấy, bố cục ô, cách đặt ảnh vào ô (xoay, Fit/Fill, căn, phóng), tài liệu nhiều trang. Mọi số đo tính bằng mm, dùng chung cho xem trước và in. |
-| `crates/imaging` | Đọc ảnh (JPEG, PNG, WebP, BMP, TIFF, GIF), xoay theo EXIF, tạo thumbnail, cắt và dựng ảnh ở độ phân giải máy in. |
-| `crates/print-win` | In qua Win32 GDI: liệt kê máy in, DEVMODE, vùng in được, StretchDIBits. Trên Linux/macOS là máy in giả lập ghi ra PNG để thử. |
-| `crates/ui` | Bộ giao diện riêng của app (theme, nút, icon, thẻ ảnh, ô bố cục…). |
-| `apps/photoprint` | App chính. |
-| `apps/ui-gallery` | App trưng bày component của `crates/ui`. |
+| Rotate left / right | Turn the photo 90° (Shift+R / R) |
+| **"Vừa ô"** (fit) | Show the whole photo inside the cell, leaving blank space if the shapes differ |
+| **"Lấp đầy"** (fill) | Cover the whole cell, cropping what does not fit |
+| **"Kéo giãn"** (stretch) | Stretch the photo to the cell, ignoring its proportions |
+| Zoom in / out | Make the photo bigger or smaller inside the cell (or use the mouse wheel) |
+| Remove | Take the photo out of the cell (Delete) |
 
-## Về bộ giao diện
+In fill mode, drag inside the cell to choose which part of the photo shows. Photos are turned automatically to match the cell, so a landscape photo in a portrait cell is rotated for you.
 
-Toàn bộ giao diện nằm trong `crates/ui`, tự viết trên egui, không dùng thư viện component của ai khác (cách tổ chức giống SolidCraft):
+## Print settings
 
-- `theme.rs`: bảng màu sáng/tối, bo góc, cỡ chữ, áp vào egui. Component nào cũng lấy màu từ đây.
-- `fonts.rs`: font Inter (đủ dấu tiếng Việt).
-- `icons/`: icon là file SVG nhúng vào chương trình, đọc bằng bộ đọc SVG tự viết và vẽ bằng tiny-skia đúng kích thước điểm ảnh, mỗi icon chỉ vẽ một lần. Muốn thêm icon: chép file SVG vào `crates/ui/assets/icons/` và thêm một dòng trong `icons/mod.rs`.
-- `button.rs`, `controls.rs` (Switch, Slider, Separator, Badge, Card, tooltip), `overlays.rs` (Select, Popover, Dialog), `tabs.rs`, `widgets.rs` (thẻ ảnh, ô bố cục, nút cửa sổ…).
+The print dialog lets you choose:
 
-`cargo run -p ui-gallery` mở trang trưng bày mọi component.
+- **Pages ("Trang")**: all pages, only the page you are looking at, or a custom range such as `1-3, 5`.
+- **Printer, number of copies, color or black and white, high quality, two-sided printing.**
+- **"Cài đặt khác"** (more settings): opens your printer's own settings, where you can pick the paper type (for example glossy photo paper) or borderless printing if your printer supports it.
 
-Tài nguyên bên ngoài (chỉ là dữ liệu, không phải mã): icon [Lucide](https://lucide.dev) (giấy phép ISC, `crates/ui/assets/icons/LICENSE-LUCIDE.txt`) và font [Inter](https://rsms.me/inter/) (SIL OFL 1.1, `crates/ui/assets/fonts/LICENSE-INTER.txt`).
+Before you print, the app warns you about:
 
-## Phát hành
+- **Low resolution**: a photo printed larger than its pixels allow (below 150 DPI) may look blurry. The cell shows an orange "DPI" label.
+- **Unprintable edges**: most printers cannot print right up to the edge of the paper. That strip is shown in red on the page. Anything inside it will be cut off, so the app suggests a margin that keeps your photos whole.
 
-Đẩy code lên `main` thì GitHub Actions chạy test và clippy trên Windows (`.github/workflows/ci.yml`).
+## More
 
-Để ra bản mới, tạo tag rồi đẩy lên:
+- **Select several photos** in the list by clicking them (Shift+click selects a range), then press Delete to remove them all.
+- **Undo / redo**: Ctrl+Z / Ctrl+Y.
+- **Light or dark look**: use the sun, moon and screen buttons in the bottom-left corner. The screen button follows your Windows setting.
+- **Updates**: click the ⓘ button in the bottom-left corner to see the app version and check whether a new release is available.
+- The app remembers your paper, layout, printer and look for next time.
 
-```powershell
-git tag v0.2.0
-git push origin v0.2.0
-```
+## Troubleshooting
 
-Workflow `release.yml` build bản Windows với phiên bản lấy từ tag, nén thành `BetterPhotoPrint-v0.2.0-windows-x64.zip` và tạo GitHub Release. Nút ⓘ ở góc trái dưới app mở thông tin ứng dụng và kiểm tra bản mới trên trang Releases.
+- **The preview and the print look different in size.** Make sure the printer's own settings ("Cài đặt khác") are not set to "fit to page" or a different paper size.
+- **The edges of my photos are cut off.** Increase the margin until no photo touches the red area, or turn on borderless printing in "Cài đặt khác" if your printer has it.
+- **The app froze.** A log of what the app was doing is saved to `%TEMP%\better-photoprint\treo.log`. Please attach this file when you report the problem.
 
-## Bản quyền
+Questions and bug reports are welcome on the [Issues page](https://github.com/dotuananhz/better-photoprint/issues).
 
-© Kahald Team. Người duy trì: Do Tuan Anh.
+## License
 
-Mã nguồn mở theo giấy phép [PolyForm Noncommercial 1.0.0](LICENSE.md): ai cũng được xem, dùng, sửa và chia sẻ lại miễn phí cho mục đích **phi thương mại** (cá nhân, học tập, nghiên cứu, tổ chức từ thiện, trường học, cơ quan nhà nước…). **Không được** dùng phần mềm hay mã nguồn này để kinh doanh hoặc kiếm lợi nhuận. Muốn dùng thương mại, hãy liên hệ người duy trì.
+© Kahald Team. Maintained by Do Tuan Anh.
 
-## Chế độ demo (chụp màn hình tự động)
+Better PhotoPrint is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). You may use, copy, change and share it for free for any **noncommercial** purpose: personal use, study, research, charities, schools and public institutions. You may **not** use it, or its source code, to make money. For commercial use, please contact the maintainer.
 
-```powershell
-$env:BPP_DEMO="C:\anh-mau"; $env:BPP_SCREENSHOT="shot.png"; $env:BPP_SCENE="main"   # main | layout | cell | print | printjob | select | about | toast | stress | empty
-cargo run -p better-photoprint
-```
+The app uses the [Inter](https://rsms.me/inter/) font (SIL Open Font License 1.1) and [Lucide](https://lucide.dev) icons (ISC License).
+
+Want to build the app yourself or contribute? See [CONTRIBUTING.md](CONTRIBUTING.md).
