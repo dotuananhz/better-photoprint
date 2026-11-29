@@ -4,7 +4,7 @@ description = "Bộ UI tự viết của Better PhotoPrint: theme, font, icon v�
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license.workspace = true
+publish.workspace = true
 
 [dependencies]
 egui = { workspace = true }

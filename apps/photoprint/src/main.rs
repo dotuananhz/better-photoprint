@@ -3,6 +3,7 @@
 // Bản release trên Windows không mở cửa sổ console.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod about;
 mod app;
 mod canvas;
 mod library;

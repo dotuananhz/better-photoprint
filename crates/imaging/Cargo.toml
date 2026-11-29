@@ -4,7 +4,7 @@ description = "Đọc ảnh, xoay theo EXIF, tạo thumbnail và dựng bitmap c
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license.workspace = true
+publish.workspace = true
 
 [dependencies]
 bpp-core = { workspace = true }

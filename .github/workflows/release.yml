@@ -1,0 +1,63 @@
+# Tự động phát hành: đẩy một tag dạng v1.2.3 lên GitHub là workflow này build
+# bản Windows, nén thành file zip và tạo GitHub Release kèm file đó.
+#
+#   git tag v0.2.0
+#   git push origin v0.2.0
+#
+# App đọc phiên bản từ tag (biến BPP_VERSION lúc build), nên nút "Kiểm tra
+# cập nhật" trong app so sánh đúng với các bản phát hành ở đây.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag cần phát hành (ví dụ v0.2.0), tag phải có sẵn"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Test
+        run: cargo test --workspace
+
+      - name: Build
+        env:
+          BPP_VERSION: ${{ env.TAG }}
+        run: cargo build --release -p better-photoprint
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $name = "BetterPhotoPrint-$env:TAG-windows-x64"
+          New-Item -ItemType Directory -Path "dist/$name" | Out-Null
+          Copy-Item target/release/better-photoprint.exe "dist/$name/Better PhotoPrint.exe"
+          Copy-Item README.md "dist/$name/"
+          Compress-Archive -Path "dist/$name/*" -DestinationPath "dist/$name.zip"
+          "ZIP=dist/$name.zip" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:TAG $env:ZIP --clobber
+          } else {
+            gh release create $env:TAG $env:ZIP --title "Better PhotoPrint $env:TAG" --generate-notes
+          }

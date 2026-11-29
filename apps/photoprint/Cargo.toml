@@ -4,7 +4,7 @@ description = "Better PhotoPrint: xếp nhiều ảnh lên một tờ giấy và
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license.workspace = true
+publish.workspace = true
 
 [[bin]]
 name = "better-photoprint"
@@ -18,6 +18,7 @@ bpp-ui = { workspace = true }
 eframe = { workspace = true }
 egui = { workspace = true }
 serde = { workspace = true }
+serde_json = "1"
 log = { workspace = true }
 env_logger = { workspace = true }
 rayon = { workspace = true }

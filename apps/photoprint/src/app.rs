@@ -93,6 +93,7 @@ pub struct App {
     pub printers: Vec<PrinterInfo>,
     pub printers_loaded: bool,
     pub print: PrintUi,
+    pub about: crate::about::AboutUi,
     pub worker: PrintWorker,
     pub layout_ui: LayoutUi,
     toast: Option<(String, Instant)>,
@@ -147,6 +148,7 @@ impl App {
             loader: Loader::new(),
             printers: Vec::new(),
             printers_loaded: false,
+            about: Default::default(),
             print: PrintUi {
                 open: false,
                 settings: print_settings,
@@ -659,6 +661,13 @@ impl App {
                         self.print.range_mode = 2;
                         self.print.range_text = "1-2, 4".into();
                     }
+                    if demo.scene == "about" {
+                        self.about.open = true;
+                        self.about.state = crate::about::UpdateState::Available {
+                            version: "v0.2.0".into(),
+                            url: String::new(),
+                        };
+                    }
                     if demo.scene == "printjob" {
                         // In thật qua máy in đang chọn (trên Linux: máy in giả lập ghi PNG).
                         self.doc.set_layout(0, bpp_core::LayoutPreset::Grid2x2.layout(), true);
@@ -753,6 +762,7 @@ impl eframe::App for App {
         crate::canvas::show(self, ui);
         phase("hộp thoại in");
         crate::print_dialog::show(self, &ctx);
+        crate::about::show(self, &ctx);
         phase("thông báo, kéo ảnh");
         self.draw_toast(&ctx);
         crate::library::draw_drag_preview(self, &ctx);

@@ -49,9 +49,26 @@ Toàn bộ giao diện nằm trong `crates/ui`, tự viết trên egui, không d
 
 Tài nguyên bên ngoài (chỉ là dữ liệu, không phải mã): icon [Lucide](https://lucide.dev) (giấy phép ISC, `crates/ui/assets/icons/LICENSE-LUCIDE.txt`) và font [Inter](https://rsms.me/inter/) (SIL OFL 1.1, `crates/ui/assets/fonts/LICENSE-INTER.txt`).
 
+## Phát hành
+
+Đẩy code lên `main` thì GitHub Actions chạy test và clippy trên Windows (`.github/workflows/ci.yml`).
+
+Để ra bản mới, tạo tag rồi đẩy lên:
+
+```powershell
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+Workflow `release.yml` build bản Windows với phiên bản lấy từ tag, nén thành `BetterPhotoPrint-v0.2.0-windows-x64.zip` và tạo GitHub Release. Nút ⓘ ở góc phải dưới app mở thông tin ứng dụng và kiểm tra bản mới trên trang Releases.
+
+## Bản quyền
+
+© Kahald Team. All rights reserved. Người duy trì: Do Tuan Anh.
+
 ## Chế độ demo (chụp màn hình tự động)
 
 ```powershell
-$env:BPP_DEMO="C:\anh-mau"; $env:BPP_SCREENSHOT="shot.png"; $env:BPP_SCENE="main"   # main | layout | cell | print | printjob | empty
+$env:BPP_DEMO="C:\anh-mau"; $env:BPP_SCREENSHOT="shot.png"; $env:BPP_SCENE="main"   # main | layout | cell | print | printjob | select | about | stress | empty
 cargo run -p better-photoprint
 ```

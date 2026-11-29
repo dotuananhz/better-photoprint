@@ -50,6 +50,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             draw_printable_area(app, ui, &view);
             draw_info(app, ui, full);
             draw_page_bar(app, ui, full);
+            draw_about_button(app, ui, full);
             draw_cell_toolbar(app, ui, &view, full);
 
         });
@@ -285,6 +286,26 @@ fn draw_page_bar(app: &mut App, ui: &mut Ui, full: Rect) {
                             app.push(Action::RemovePage);
                         }
                     });
+                });
+        });
+}
+
+/// Nút "Thông tin ứng dụng" ở góc phải dưới vùng trang.
+fn draw_about_button(app: &mut App, ui: &mut Ui, full: Rect) {
+    let pal = theme::palette(ui.ctx());
+    egui::Area::new(ui.scope_id().with("about-button"))
+        .fixed_pos(pos2(full.right() - 62.0, full.bottom() - 54.0))
+        .order(egui::Order::Middle)
+        .show(ui.ctx(), |ui| {
+            egui::Frame::new()
+                .fill(pal.background)
+                .stroke(Stroke::new(1.0, pal.border))
+                .corner_radius(10)
+                .inner_margin(egui::Margin::symmetric(4, 4))
+                .show(ui, |ui| {
+                    if icon_button(ui, icons::INFO, "Thông tin ứng dụng, kiểm tra cập nhật").clicked() {
+                        app.about.open = true;
+                    }
                 });
         });
 }
