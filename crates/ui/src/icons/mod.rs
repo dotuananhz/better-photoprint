@@ -33,6 +33,8 @@ icons! {
     IMAGE = "image",
     IMAGE_PLUS = "image-plus",
     LAYOUT_GRID = "layout-grid",
+    LIST_CHECKS = "list-checks",
+    LIST_X = "list-x",
     MINUS = "minus",
     PLUS = "plus",
     PRINTER = "printer",
@@ -79,6 +81,21 @@ pub fn paint_icon(painter: &egui::Painter, rect: Rect, icon: &Icon, color: Color
         let r = Rect::from_center_size(rect.center(), Vec2::splat(side));
         painter.image(tex.id(), r, Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), color);
     }
+}
+
+/// Logo của app (icon cửa sổ / thanh tác vụ): `icon` trắng trên nền bo góc màu `bg`.
+pub fn logo_icon_data(icon: &Icon, px: u32, bg: [u8; 3]) -> Option<egui::IconData> {
+    let paths = svg::parse(icon.svg).ok()?;
+    let rgba = svg::logo_rgba(&paths, px, bg)?;
+    Some(egui::IconData { rgba, width: px, height: px })
+}
+
+/// Logo vẽ trong giao diện (góc trái thanh công cụ).
+pub fn paint_logo(painter: &egui::Painter, rect: Rect, icon: &Icon, bg: Color32) {
+    let side = rect.width().min(rect.height());
+    let r = Rect::from_center_size(rect.center(), Vec2::splat(side));
+    painter.rect_filled(r, egui::CornerRadius::same((side * 0.22) as u8), bg);
+    paint_icon(painter, r.shrink(side * 0.19), icon, Color32::WHITE, 2.0);
 }
 
 /// Icon đứng riêng như một widget.

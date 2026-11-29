@@ -17,6 +17,18 @@ pub fn parse(src: &str) -> Result<Vec<sk::Path>, String> {
             continue;
         }
         let name = tag.split(|c: char| c.is_whitespace() || c == '/').next().unwrap_or("");
+        // Thẻ không phải hình vẽ (metadata, title, defs…): bỏ qua cả nội dung bên trong.
+        // Có công cụ chép file chèn thêm <metadata> vào SVG, nên phải chịu được.
+        if matches!(name, "metadata" | "title" | "desc" | "defs" | "style" | "script") {
+            if !tag.ends_with('/') {
+                let close = format!("</{name}");
+                match rest.find(&close) {
+                    Some(i) => rest = &rest[i..],
+                    None => break,
+                }
+            }
+            continue;
+        }
         let a = |k: &str| attr(tag, k);
         let n = |k: &str| a(k).and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0);
         let mut pb = sk::PathBuilder::new();
@@ -59,7 +71,10 @@ pub fn parse(src: &str) -> Result<Vec<sk::Path>, String> {
                     pb.close();
                 }
             }
-            other => return Err(format!("chưa hỗ trợ thẻ <{other}>")),
+            other => {
+                log::debug!("bỏ qua thẻ SVG <{other}>");
+                continue;
+            }
         }
         if let Some(p) = pb.finish() {
             out.push(p);
@@ -385,6 +400,34 @@ pub fn rasterize(paths: &[sk::Path], px: u32, stroke_width: f32) -> Option<egui:
     Some(egui::ColorImage::new([px as usize, px as usize], pixels))
 }
 
+/// Logo vuông `px` × `px`: nền bo góc màu `bg`, icon trắng ở giữa.
+/// Trả về RGBA chưa nhân alpha (định dạng icon cửa sổ cần).
+pub fn logo_rgba(paths: &[sk::Path], px: u32, bg: [u8; 3]) -> Option<Vec<u8>> {
+    let mut pixmap = sk::Pixmap::new(px, px)?;
+    let s = px as f32;
+    let mut pb = sk::PathBuilder::new();
+    rounded_rect(&mut pb, 0.0, 0.0, s, s, s * 0.22);
+    let mut fill = sk::Paint::default();
+    fill.set_color_rgba8(bg[0], bg[1], bg[2], 255);
+    fill.anti_alias = true;
+    pixmap.fill_path(&pb.finish()?, &fill, sk::FillRule::Winding, sk::Transform::identity(), None);
+    // Icon chiếm 62% cạnh, nằm giữa.
+    let scale = s * 0.62 / 24.0;
+    let offset = s * 0.19;
+    let transform = sk::Transform::from_row(scale, 0.0, 0.0, scale, offset, offset);
+    let mut paint = sk::Paint::default();
+    paint.set_color_rgba8(255, 255, 255, 255);
+    paint.anti_alias = true;
+    let stroke = sk::Stroke { width: 2.0, line_cap: sk::LineCap::Round, line_join: sk::LineJoin::Round, ..Default::default() };
+    for p in paths {
+        pixmap.stroke_path(p, &paint, &stroke, transform, None);
+    }
+    Some(pixmap.pixels().iter().flat_map(|c| {
+        let c = c.demultiply();
+        [c.red(), c.green(), c.blue(), c.alpha()]
+    }).collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -397,6 +440,15 @@ mod tests {
             let img = rasterize(&paths, 24, 2.0).expect("vẽ được");
             assert!(img.pixels.iter().any(|c| c.a() > 0), "{} vẽ ra trống", icon.name);
         }
+    }
+
+    #[test]
+    fn ignores_injected_metadata() {
+        // Bản check.svg đã bị chèn <metadata> (C2PA) khi chép sang máy Windows.
+        let src = include_str!("test-c2pa.svg");
+        let p = parse(src).unwrap();
+        assert_eq!(p.len(), 1);
+        assert!(rasterize(&p, 24, 2.0).is_some());
     }
 
     #[test]

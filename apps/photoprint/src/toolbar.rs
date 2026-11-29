@@ -27,7 +27,9 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             let bar = ui.max_rect();
             window_drag_area(ui, bar);
             ui.horizontal_centered(|ui| {
-                ui.spacing_mut().item_spacing.x = 10.0;
+                ui.spacing_mut().item_spacing.x = 8.0;
+                let (logo, _) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::hover());
+                icons::paint_logo(ui.painter(), logo, &icons::PRINTER, egui::Color32::from_rgb(24, 24, 27));
                 paper_controls(app, ui);
                 ui.add(Separator::new().vertical());
                 layout_button(app, ui);
@@ -39,8 +41,8 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                     ui.add_space(8.0);
                     ui.spacing_mut().item_spacing.x = 8.0;
                     let pages = app.doc.printable_pages().len();
-                    let label = if pages > 0 { format!("In ({pages} trang)") } else { "In".to_string() };
-                    if ui.add(Button::new(label).icon(icons::PRINTER)).clicked() {
+                    let tip = if pages > 0 { format!("In {pages} trang (Ctrl+P)") } else { "In (Ctrl+P)".to_string() };
+                    if bpp_ui::tooltip(ui.add(Button::new("In").icon(icons::PRINTER)), &tip).clicked() {
                         app.push(Action::OpenPrint);
                     }
                     ui.add_enabled_ui(app.can_redo(), |ui| {
@@ -63,7 +65,7 @@ fn paper_controls(app: &mut App, ui: &mut Ui) {
     let labels: Vec<String> = PaperSize::ALL.iter().map(|p| p.label()).collect();
     let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
     let mut idx = PaperSize::ALL.iter().position(|p| *p == app.doc.setup.paper).unwrap_or(0);
-    if ui.add(Select::new("paper", &mut idx, &refs).width(178.0)).changed() {
+    if ui.add(Select::new("paper", &mut idx, &refs).width(168.0)).changed() {
         app.push(Action::SetPaper(PaperSize::ALL[idx]));
     }
     let mut o = match app.doc.setup.orientation {

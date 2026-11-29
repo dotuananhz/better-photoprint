@@ -105,18 +105,10 @@ pub fn paint_photo_tile(
             painter.text(rect.center(), Align2::CENTER_CENTER, "Đang tải…", FontId::proportional(11.0), p.muted_foreground);
         }
     }
-    // Dải tối dưới đáy để đọc tên file.
+    // Dải tối dưới đáy để đọc tên file, bo theo hai góc dưới của ảnh.
     let band = Rect::from_min_max(pos2(rect.left(), rect.bottom() - 22.0), rect.right_bottom());
-    let mut mesh = egui::Mesh::default();
-    let top = Color32::from_black_alpha(0);
-    let bottom = Color32::from_black_alpha(150);
-    mesh.colored_vertex(band.left_top(), top);
-    mesh.colored_vertex(band.right_top(), top);
-    mesh.colored_vertex(band.right_bottom(), bottom);
-    mesh.colored_vertex(band.left_bottom(), bottom);
-    mesh.add_triangle(0, 1, 2);
-    mesh.add_triangle(0, 2, 3);
-    painter.add(mesh);
+    let band_radius = CornerRadius { nw: 0, ne: 0, sw: r, se: r };
+    painter.rect_filled(band, band_radius, Color32::from_black_alpha(120));
     let name_galley = one_line(ui, name, FontId::proportional(10.5), rect.width() - 10.0);
     painter.galley(pos2(rect.left() + 5.0, rect.bottom() - 16.0), name_galley, Color32::WHITE);
     if let Some(b) = badge {

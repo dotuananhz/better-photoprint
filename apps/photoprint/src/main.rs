@@ -25,12 +25,15 @@ fn main() -> eframe::Result {
         viewport: egui::ViewportBuilder::default()
             .with_title("Better PhotoPrint")
             .with_inner_size([1280.0, 800.0])
-            .with_min_inner_size([1200.0, 640.0])
+            .with_min_inner_size([1240.0, 640.0])
             .with_drag_and_drop(true)
             // Không dùng thanh tiêu đề của Windows: thanh công cụ nằm sát mép trên
             // và có sẵn nút thu nhỏ / phóng to / đóng.
             .with_decorations(false)
-            .with_resizable(true),
+            .with_resizable(true)
+            .with_icon(std::sync::Arc::new(
+                bpp_ui::icons::logo_icon_data(&bpp_ui::icons::PRINTER, 256, [24, 24, 27]).unwrap_or_default(),
+            )),
         renderer,
         ..Default::default()
     };

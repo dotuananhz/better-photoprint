@@ -51,13 +51,21 @@ impl Widget for Select<'_> {
 
         let mut chosen = None;
         let current = *self.selected;
+        // Bảng chọn rộng đủ cho mục dài nhất (chữ + chỗ cho dấu tích), không nhỏ hơn nút.
+        let longest = ui.fonts_mut(|f| {
+            self.options
+                .iter()
+                .map(|o| f.layout_no_wrap(o.to_string(), FontId::proportional(14.0), p.foreground).size().x)
+                .fold(0.0_f32, f32::max)
+        });
+        let popup_w = (longest + 10.0 + 40.0 + 12.0).max(rect.width());
         egui::Popup::from_toggle_button_response(&resp)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
             .frame(popup_frame(ui.ctx()))
             .gap(4.0)
-            .width(self.width.max(rect.width()))
+            .width(popup_w)
             .show(|ui| {
-                ui.set_min_width(rect.width() - 12.0);
+                ui.set_min_width(popup_w - 12.0);
                 let max_h = 320.0;
                 egui::ScrollArea::vertical().max_height(max_h).show(ui, |ui| {
                     for (i, opt) in self.options.iter().enumerate() {
