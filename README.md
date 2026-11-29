@@ -21,7 +21,9 @@ File chạy nằm ở `target\release\better-photoprint.exe`, không cần cài 
 - Kéo ảnh (hoặc cả thư mục) từ Explorer thả vào bất kỳ đâu trong app, hoặc bấm **Thêm ảnh** (Ctrl+O). Bấm đúp một ảnh để đặt vào ô trống kế tiếp. Kéo ảnh từ cột phải vào ô; kéo ô này sang ô khác để đổi chỗ.
 - Bấm vào một ô để hiện thanh công cụ của ô: Xoay trái/phải (Shift+R / R), Vừa ô, Lấp đầy, Kéo giãn, Thu nhỏ/Phóng to (hoặc cuộn chuột), Bỏ ảnh. Ở chế độ Lấp đầy, kéo trong ô để chọn phần ảnh hiện ra. Delete để bỏ ảnh khỏi ô.
 - **In** (Ctrl+P): chọn trang cần in (tất cả, trang đang xem, hoặc tự nhập như `1-3, 5`), máy in, số bản, in 2 mặt, mở Thuộc tính máy in để chọn loại giấy hoặc in không viền. App báo trước ảnh có độ phân giải thấp và phần ảnh rơi vào vùng sát mép mà máy in không in được (vùng đỏ trên bản xem trước).
+- Bấm vào ảnh trong danh sách để chọn (Shift+bấm để chọn một dãy), rồi bấm **Xoá** hoặc phím Delete để xoá nhiều ảnh cùng lúc.
 - Ctrl+Z / Ctrl+Y để hoàn tác / làm lại.
+- Nếu app bị đứng, file `%TEMP%\better-photoprint\treo.log` ghi lại app đang kẹt ở bước nào.
 
 ## Cấu trúc
 
