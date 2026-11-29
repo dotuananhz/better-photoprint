@@ -2,9 +2,12 @@
 
 use crate::app::{Action, App};
 use bpp_core::{GridLayout, LayoutPreset, Orientation, PaperSize};
-use bpp_ui::widgets::{icon_button, layout_thumbnail, muted_text};
+use bpp_ui::widgets::{icon_button, layout_thumbnail, muted_text, window_controls, window_drag_area};
 use bpp_ui::{icons, popover_header, theme, Button, ButtonVariant, Popover, Select, Separator, Switch, Tabs};
 use egui::{Align, Layout, Rect, Ui};
+
+/// Chiều cao thanh công cụ (cũng là thanh tiêu đề của cửa sổ).
+const BAR_HEIGHT: f32 = 52.0;
 
 const MARGINS: [f32; 5] = [0.0, 3.0, 5.0, 8.0, 10.0];
 const GAPS: [f32; 5] = [0.0, 2.0, 3.0, 5.0, 10.0];
@@ -15,17 +18,25 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         .frame(
             egui::Frame::new()
                 .fill(p.background)
-                .inner_margin(egui::Margin::symmetric(12, 10))
+                .inner_margin(egui::Margin { left: 12, right: 0, top: 0, bottom: 0 })
                 .stroke(egui::Stroke::new(1.0, p.border)),
         )
+        .exact_size(BAR_HEIGHT)
         .show(ui, |ui| {
-            ui.horizontal(|ui| {
+            // Thanh công cụ cũng là thanh tiêu đề: chỗ trống kéo được cửa sổ.
+            let bar = ui.max_rect();
+            window_drag_area(ui, bar);
+            ui.horizontal_centered(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 paper_controls(app, ui);
                 ui.add(Separator::new().vertical());
                 layout_button(app, ui);
                 spacing_controls(app, ui);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = 0.0;
+                    window_controls(ui, BAR_HEIGHT);
+                    ui.add_space(10.0);
+                    ui.spacing_mut().item_spacing.x = 8.0;
                     let pages = app.doc.printable_pages().len();
                     let label = if pages > 0 { format!("In ({pages} trang)") } else { "In".to_string() };
                     if ui.add(Button::new(label).icon(icons::PRINTER)).clicked() {

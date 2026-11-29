@@ -170,3 +170,133 @@ pub fn muted_text(ui: &mut Ui, text: impl Into<String>) -> Response {
     let p = palette(ui.ctx());
     ui.label(egui::RichText::new(text.into()).color(p.muted_foreground).size(12.0))
 }
+
+/// Ba nút thu nhỏ / phóng to / đóng cho cửa sổ không viền (thanh công cụ nằm
+/// ở thanh tiêu đề). Gọi trong layout phải-sang-trái: nút Đóng nằm ngoài cùng.
+pub fn window_controls(ui: &mut Ui, height: f32) {
+    let maximized = ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false));
+    let size = vec2(46.0, height);
+    if caption_button(ui, size, Caption::Close).on_hover_text("Đóng").clicked() {
+        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+    }
+    let (kind, hint) = if maximized { (Caption::Restore, "Thu về") } else { (Caption::Maximize, "Phóng to") };
+    if caption_button(ui, size, kind).on_hover_text(hint).clicked() {
+        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
+    }
+    if caption_button(ui, size, Caption::Minimize).on_hover_text("Thu nhỏ").clicked() {
+        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Caption {
+    Minimize,
+    Maximize,
+    Restore,
+    Close,
+}
+
+fn caption_button(ui: &mut Ui, size: Vec2, kind: Caption) -> Response {
+    let p = palette(ui.ctx());
+    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+    let painter = ui.painter();
+    let mut fg = p.foreground;
+    if resp.hovered() {
+        let bg = if kind == Caption::Close { Color32::from_rgb(196, 43, 28) } else { p.accent };
+        painter.rect_filled(rect, CornerRadius::ZERO, bg);
+        if kind == Caption::Close {
+            fg = Color32::WHITE;
+        }
+    }
+    let c = rect.center();
+    let s = Stroke::new(1.0, fg);
+    let h = 5.0;
+    match kind {
+        Caption::Minimize => {
+            painter.line_segment([pos2(c.x - h, c.y + 0.5), pos2(c.x + h, c.y + 0.5)], s);
+        }
+        Caption::Maximize => {
+            painter.rect_stroke(Rect::from_center_size(c, Vec2::splat(2.0 * h)), 1.0, s, StrokeKind::Inside);
+        }
+        Caption::Restore => {
+            let back = Rect::from_center_size(c + vec2(2.0, -2.0), Vec2::splat(2.0 * h - 2.0));
+            let front = Rect::from_center_size(c + vec2(-1.0, 1.0), Vec2::splat(2.0 * h - 2.0));
+            painter.rect_stroke(back, 1.0, s, StrokeKind::Inside);
+            painter.rect_filled(front, 1.0, if resp.hovered() { p.accent } else { p.background });
+            painter.rect_stroke(front, 1.0, s, StrokeKind::Inside);
+        }
+        Caption::Close => {
+            painter.line_segment([c + vec2(-h, -h), c + vec2(h, h)], s);
+            painter.line_segment([c + vec2(-h, h), c + vec2(h, -h)], s);
+        }
+    }
+    resp
+}
+
+/// Vùng kéo cửa sổ: kéo để di chuyển, bấm đúp để phóng to / thu về.
+/// Gọi TRƯỚC khi vẽ các nút trên thanh, để các nút vẫn nhận được click.
+pub fn window_drag_area(ui: &mut Ui, rect: Rect) {
+    let resp = ui.interact(rect, ui.scope_id().with("window-drag"), Sense::click_and_drag());
+    if resp.double_clicked() {
+        let maximized = ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false));
+        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
+    } else if resp.drag_started_by(egui::PointerButton::Primary) {
+        ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
+    }
+}
+
+/// Mép kéo để đổi kích thước cửa sổ không viền. Gọi SAU cùng trong khung hình
+/// để mép nằm trên mọi thứ khác.
+pub fn window_resize_edges(ui: &mut Ui) {
+    use egui::{CursorIcon as C, ResizeDirection as D};
+    if ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false) || i.viewport().fullscreen.unwrap_or(false)) {
+        return;
+    }
+    let r = ui.ctx().content_rect();
+    let t = 5.0;
+    let edges = [
+        (Rect::from_min_max(r.left_top(), pos2(r.left() + t, r.top() + t)), D::NorthWest, C::ResizeNorthWest),
+        (Rect::from_min_max(pos2(r.right() - t, r.top()), pos2(r.right(), r.top() + t)), D::NorthEast, C::ResizeNorthEast),
+        (Rect::from_min_max(pos2(r.left(), r.bottom() - t), pos2(r.left() + t, r.bottom())), D::SouthWest, C::ResizeSouthWest),
+        (Rect::from_min_max(pos2(r.right() - t, r.bottom() - t), r.right_bottom()), D::SouthEast, C::ResizeSouthEast),
+        (Rect::from_min_max(pos2(r.left() + t, r.top()), pos2(r.right() - t, r.top() + t)), D::North, C::ResizeNorth),
+        (Rect::from_min_max(pos2(r.left() + t, r.bottom() - t), pos2(r.right() - t, r.bottom())), D::South, C::ResizeSouth),
+        (Rect::from_min_max(pos2(r.left(), r.top() + t), pos2(r.left() + t, r.bottom() - t)), D::West, C::ResizeWest),
+        (Rect::from_min_max(pos2(r.right() - t, r.top() + t), pos2(r.right(), r.bottom() - t)), D::East, C::ResizeEast),
+    ];
+    for (i, (rect, dir, cursor)) in edges.into_iter().enumerate() {
+        let resp = ui.interact(rect, egui::Id::unique(("window-resize", i)), Sense::drag()).on_hover_cursor(cursor);
+        if resp.drag_started() {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::BeginResize(dir));
+        }
+    }
+}
+
+/// Nút dạng icon ở trên, chữ ở dưới (thanh công cụ của ô ảnh).
+/// `selected` tô nền cho nút đang bật (ví dụ chế độ Fit/Fill đang chọn).
+pub fn tool_button(ui: &mut Ui, icon: Icon, label: &str, selected: bool, destructive: bool) -> Response {
+    let p = palette(ui.ctx());
+    let font = FontId::proportional(11.0);
+    let text_w = ui.fonts_mut(|f| f.layout_no_wrap(label.to_string(), font.clone(), p.foreground)).size().x;
+    let size = vec2((text_w + 14.0).max(52.0), 50.0);
+    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+    let painter = ui.painter();
+    let r = CornerRadius::same(6);
+    if selected {
+        painter.rect_filled(rect, r, p.secondary);
+        painter.rect_stroke(rect, r, Stroke::new(1.0, p.border), StrokeKind::Inside);
+    } else if resp.hovered() {
+        painter.rect_filled(rect, r, p.accent);
+    }
+    let fg = if destructive && resp.hovered() {
+        p.destructive
+    } else if selected || resp.hovered() {
+        p.foreground
+    } else {
+        p.muted_foreground
+    };
+    let icon_rect = Rect::from_center_size(pos2(rect.center().x, rect.top() + 17.0), Vec2::splat(18.0));
+    crate::icons::paint_icon(painter, icon_rect, &icon, fg, 1.75);
+    painter.text(pos2(rect.center().x, rect.bottom() - 11.0), Align2::CENTER_CENTER, label, font, fg);
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+}

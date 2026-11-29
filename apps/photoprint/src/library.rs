@@ -1,7 +1,7 @@
 //! Cột phải: danh sách ảnh cần in, kéo ảnh sang trang bên trái.
 
 use crate::app::{Action, App, DragPayload};
-use bpp_ui::widgets::{drop_hint, paint_photo_tile};
+use bpp_ui::widgets::paint_photo_tile;
 use bpp_ui::{icons, theme, Badge, BadgeVariant, Button, ButtonVariant, Tabs};
 use egui::{vec2, Sense, Ui};
 
@@ -44,31 +44,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             ui.add(Tabs::new(&mut app.library_tab, &refs).width(ui.available_width()));
             ui.add_space(10.0);
 
-            let bottom_h = 116.0;
-            let list_h = (ui.available_height() - bottom_h).max(80.0);
-            egui::ScrollArea::vertical()
-                .max_height(list_h)
-                .min_scrolled_height(list_h)
-                .auto_shrink([false, false])
-                .show(ui, |ui| photo_grid(app, ui));
-
-            ui.add_space(8.0);
-            ui.add_enabled_ui(unplaced > 0, |ui| {
-                let b = Button::new("Tự xếp ảnh chưa xếp vào các ô trống").icon(icons::SPARKLES).variant(ButtonVariant::Secondary);
-                if ui.add_sized([ui.available_width(), 34.0], b).clicked() {
-                    app.push(Action::AutoFill);
-                }
-            });
-            ui.add_space(8.0);
-            let hovering_files = ui.ctx().input(|i| !i.raw.hovered_files.is_empty());
-            let hint = if hovering_files {
-                "Thả để thêm ảnh"
-            } else {
-                "Kéo ảnh hoặc thư mục vào đây, hoặc bấm để chọn (Ctrl+O)"
-            };
-            if drop_hint(ui, hint, hovering_files).clicked() {
-                app.push(Action::PickFiles);
-            }
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| photo_grid(app, ui));
         });
 }
 

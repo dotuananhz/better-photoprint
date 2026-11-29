@@ -28,10 +28,10 @@ pub use shadcn_egui::components::{
 
 /// Icon dùng trong app (bộ Lucide).
 pub mod icons {
-    pub use shadcn_egui::components::icon::{Icon, IconView};
+    pub use shadcn_egui::components::icon::{paint_icon, Icon, IconView};
     pub use shadcn_egui::icons::lucide::{
         CHECK, CHEVRON_LEFT, CHEVRON_RIGHT, COLUMNS_2, EXPAND, FILE_DOWN, FOLDER_OPEN, IMAGE, IMAGE_PLUS,
-        LAYOUT_GRID, MAXIMIZE, MOVE, PLUS, PRINTER, RECTANGLE_HORIZONTAL, RECTANGLE_VERTICAL, REDO_2,
+        LAYOUT_GRID, MAXIMIZE, STRETCH_HORIZONTAL, ZOOM_OUT, MOVE, PLUS, PRINTER, RECTANGLE_HORIZONTAL, RECTANGLE_VERTICAL, REDO_2,
         REPLACE, ROTATE_CCW, ROTATE_CW, SCAN, SETTINGS_2, SHRINK, SPARKLES, TRASH_2, TRIANGLE_ALERT, UNDO_2,
         X, ZOOM_IN,
     };

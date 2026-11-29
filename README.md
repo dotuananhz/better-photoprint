@@ -18,10 +18,9 @@ File chạy nằm ở `target\release\better-photoprint.exe`, không cần cài 
 
 - Mở app là có sẵn tờ A4 dọc chia 2 hàng (2 ảnh A5). Đổi khổ giấy, Dọc/Ngang, lề và khoảng cách trên thanh công cụ.
 - **Chia ô** mở bảng bố cục (1 ô, 2 cột, 2 hàng, 1+2, 2×2, 3×3…) hoặc tự nhập số hàng × cột.
-- Kéo ảnh (hoặc cả thư mục) từ Explorer vào app, hoặc bấm **Thêm ảnh** (Ctrl+O). Kéo ảnh từ cột phải vào ô; kéo ô này sang ô khác để đổi chỗ.
-- Bấm vào một ô để xoay (R / Shift+R), chọn Fit / Fill / Kéo giãn, phóng to (cuộn chuột) và kéo để căn vị trí ảnh khi ở chế độ Fill. Delete để bỏ ảnh khỏi ô.
-- **Tự xếp ảnh chưa xếp** điền ảnh vào các ô trống, tự thêm trang khi hết chỗ.
-- **In** (Ctrl+P): chọn máy in, số bản, in 2 mặt, mở Thuộc tính máy in để chọn loại giấy hoặc in không viền. App báo trước ảnh có độ phân giải thấp và phần ảnh rơi vào vùng sát mép mà máy in không in được (vùng đỏ trên bản xem trước).
+- Kéo ảnh (hoặc cả thư mục) từ Explorer thả vào bất kỳ đâu trong app, hoặc bấm **Thêm ảnh** (Ctrl+O). Bấm đúp một ảnh để đặt vào ô trống kế tiếp. Kéo ảnh từ cột phải vào ô; kéo ô này sang ô khác để đổi chỗ.
+- Bấm vào một ô để hiện thanh công cụ của ô: Xoay trái/phải (Shift+R / R), Vừa ô, Lấp đầy, Kéo giãn, Thu nhỏ/Phóng to (hoặc cuộn chuột), Bỏ ảnh. Ở chế độ Lấp đầy, kéo trong ô để chọn phần ảnh hiện ra. Delete để bỏ ảnh khỏi ô.
+- **In** (Ctrl+P): chọn trang cần in (tất cả, trang đang xem, hoặc tự nhập như `1-3, 5`), máy in, số bản, in 2 mặt, mở Thuộc tính máy in để chọn loại giấy hoặc in không viền. App báo trước ảnh có độ phân giải thấp và phần ảnh rơi vào vùng sát mép mà máy in không in được (vùng đỏ trên bản xem trước).
 - Ctrl+Z / Ctrl+Y để hoàn tác / làm lại.
 
 ## Cấu trúc

@@ -40,7 +40,6 @@ pub enum Action {
     RemovePage,
     GoPage(usize),
     Select(Option<CellRef>),
-    AutoFill,
     AddFiles(Vec<PathBuf>),
     RemovePhoto(PhotoId),
     PlaceNext(PhotoId),
@@ -55,7 +54,12 @@ pub struct PrintUi {
     pub settings: PrintSettings,
     pub printer_idx: usize,
     pub metrics: Option<(MetricsKey, PageMetrics, Capabilities)>,
+    /// Thiết lập gần nhất đã gửi đi đo (đang đo hoặc đã có kết quả).
     pub metrics_pending: Option<MetricsKey>,
+    pub metrics_error: Option<String>,
+    /// 0 = tất cả, 1 = trang đang xem, 2 = tự nhập.
+    pub range_mode: usize,
+    pub range_text: String,
     pub progress: Option<(usize, usize)>,
     pub printing: bool,
     pub error: Option<String>,
@@ -137,6 +141,9 @@ impl App {
                 printer_idx: 0,
                 metrics: None,
                 metrics_pending: None,
+                metrics_error: None,
+                range_mode: 0,
+                range_text: String::new(),
                 progress: None,
                 printing: false,
                 error: None,
@@ -264,7 +271,7 @@ impl App {
             }
             Zoom(r, z) => {
                 if let Some(c) = self.doc.cell_mut(r) {
-                    c.zoom = z.clamp(1.0, 5.0);
+                    c.zoom = z.clamp(bpp_core::placement::MIN_ZOOM, bpp_core::placement::MAX_ZOOM);
                 }
             }
             SetLayout(layout, all) => {
@@ -309,17 +316,6 @@ impl App {
                 self.selected = None;
             }
             Select(r) => self.selected = r,
-            AutoFill => {
-                self.checkpoint();
-                let n = self.doc.auto_fill();
-                self.doc.trim_trailing_empty_pages();
-                self.page = self.page.min(self.doc.pages.len() - 1);
-                if n == 0 {
-                    self.toast("Không còn ảnh nào chưa xếp");
-                } else {
-                    self.toast(format!("Đã xếp {n} ảnh, tổng {} trang", self.doc.pages.len()));
-                }
-            }
             AddFiles(files) => self.add_files(ctx, collect_images(&files)),
             RemovePhoto(id) => {
                 self.checkpoint();
@@ -453,12 +449,17 @@ impl App {
                     log::warn!("Không lấy được danh sách máy in: {e}");
                 }
                 PrintMsg::Metrics { key, result } => {
-                    if self.print.metrics_pending.as_ref() == Some(&key) {
-                        self.print.metrics_pending = None;
-                    }
+                    // Không xoá `metrics_pending`: thiết lập nào đã hỏi rồi thì không hỏi lại,
+                    // kể cả khi lỗi (trước đây lỗi làm app hỏi lại driver ở mọi khung hình).
                     match result {
-                        Ok((m, caps)) => self.print.metrics = Some((key, m, caps)),
-                        Err(e) => log::warn!("Không đo được vùng in: {e}"),
+                        Ok((m, caps)) => {
+                            self.print.metrics = Some((key, m, caps));
+                            self.print.metrics_error = None;
+                        }
+                        Err(e) => {
+                            log::warn!("Không đo được vùng in: {e}");
+                            self.print.metrics_error = Some(e.to_string());
+                        }
                     }
                 }
                 PrintMsg::Progress { page, total } => self.print.progress = Some((page, total)),
@@ -572,6 +573,7 @@ impl App {
                 "empty" => {}
                 _ => {
                     // Xếp sẵn vài ảnh, chừa ô trống cho cảnh "main".
+                    // Chỉ dùng để dựng cảnh chụp màn hình.
                     self.doc.auto_fill();
                     if demo.scene == "main" {
                         self.doc.clear_cell(CellRef { page: 0, cell: 1 });
@@ -580,13 +582,16 @@ impl App {
                         self.doc.set_layout(0, bpp_core::LayoutPreset::Grid2x2.layout(), true);
                         self.selected = Some(CellRef { page: 0, cell: 1 });
                         if let Some(c) = self.doc.cell_mut(CellRef { page: 0, cell: 1 }) {
-                            c.mode = FitMode::Fit;
+                            c.mode = FitMode::Fill;
+                            c.zoom = 0.7;
                         }
                     }
                     if demo.scene == "print" {
                         self.doc.set_orientation_landscape();
                         self.doc.set_layout(0, bpp_core::LayoutPreset::TwoCols.layout(), true);
                         self.actions.push(Action::OpenPrint);
+                        self.print.range_mode = 2;
+                        self.print.range_text = "1-2, 4".into();
                     }
                     if demo.scene == "printjob" {
                         // In thật qua máy in đang chọn (trên Linux: máy in giả lập ghi PNG).
@@ -603,16 +608,27 @@ impl App {
             }
         }
         ctx.request_repaint();
-        let demo = self.demo.as_mut().expect("demo");
-        if demo.scene == "printjob" {
-            if demo.frames == 40 && !self.print.settings.printer.is_empty() {
+        // Cảnh "stress": đổi Fit/Fill liên tục ở mọi khung hình để thử treo.
+        if let Some(d) = self.demo.as_ref().filter(|d| d.scene == "stress" && d.frames > 25 && d.frames < 400) {
+            let r = CellRef { page: 0, cell: 1 };
+            let m = FitMode::ALL[(d.frames as usize) % 3];
+            self.selected = Some(r);
+            self.actions.push(Action::SetMode(r, m));
+            self.actions.push(Action::Zoom(r, 0.3 + (d.frames % 50) as f32 * 0.05));
+            return;
+        }
+        let (scene_print, frames) = self.demo.as_ref().map(|d| (d.scene == "printjob", d.frames)).unwrap_or_default();
+        if scene_print {
+            if frames == 40 && !self.print.settings.printer.is_empty() {
                 self.print.printing = true;
-                self.worker.print(ctx, self.print.settings.clone(), &self.doc);
+                let list = crate::print_dialog::selected_pages(self).unwrap_or_default();
+                self.worker.print(ctx, self.print.settings.clone(), &self.doc, &list);
             }
-            if demo.frames < 40 || self.print.printing {
+            if frames < 40 || self.print.printing {
                 return;
             }
         }
+        let demo = self.demo.as_mut().expect("demo");
         if ready && demo.frames > 45 && !demo.requested {
             demo.requested = true;
             let out = demo.out.clone();
@@ -647,6 +663,7 @@ impl eframe::App for App {
         crate::print_dialog::show(self, &ctx);
         self.draw_toast(&ctx);
         crate::library::draw_drag_preview(self, &ctx);
+        bpp_ui::widgets::window_resize_edges(ui);
 
         let actions = std::mem::take(&mut self.actions);
         for a in actions {

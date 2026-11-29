@@ -13,7 +13,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     if !app.print.open {
         return;
     }
-    let pages = app.doc.printable_pages();
+    let pages = selected_pages(app).unwrap_or_default();
     let n_pages = pages.len();
     let n_photos: usize = pages.iter().map(|&p| app.doc.pages[p].filled()).sum();
     let orient = match app.doc.setup.orientation {
@@ -69,6 +69,36 @@ fn settings_body(app: &mut App, ui: &mut Ui) {
                 app.print.settings.keep_driver_paper = false;
             }
         });
+    }
+
+    // ---- chọn trang ----
+    let total = app.doc.pages.len();
+    row(ui, "Trang", None, |ui| {
+        let current = format!("Trang này ({})", app.page + 1);
+        let labels = ["Tất cả", current.as_str(), "Tuỳ chọn"];
+        ui.add(bpp_ui::Tabs::new(&mut app.print.range_mode, &labels));
+    });
+    if app.print.range_mode == 2 {
+        row(ui, "", Some(&format!("ví dụ 1-3, 5 (có {total} trang)")), |ui| {
+            let resp = ui.add(
+                egui::TextEdit::singleline(&mut app.print.range_text)
+                    .hint_text("1-3, 5")
+                    .desired_width(160.0),
+            );
+            if app.print.range_text.is_empty() && !resp.has_focus() {
+                app.print.range_text = format!("1-{total}");
+            }
+        });
+    }
+    let selection = selected_pages(app);
+    match &selection {
+        Err(e) => {
+            muted_text(ui, e);
+        }
+        Ok(list) if list.is_empty() => {
+            muted_text(ui, "Không có trang nào có ảnh trong phần đã chọn.");
+        }
+        _ => {}
     }
 
     // ---- số bản ----
@@ -135,19 +165,20 @@ fn settings_body(app: &mut App, ui: &mut Ui) {
         if ui.add(Button::new("Huỷ").variant(ButtonVariant::Outline)).clicked() {
             app.print.open = false;
         }
-        let n = app.doc.printable_pages().len();
+        let list = selection.clone().unwrap_or_default();
+        let n = list.len();
         let ready = !app.print.settings.printer.is_empty() && n > 0;
         if ui.add_enabled(ready, Button::new(format!("In {n} trang")).icon(icons::PRINTER)).clicked() {
             app.print.printing = true;
             app.print.error = None;
             app.print.progress = None;
-            app.worker.print(&ctx, app.print.settings.clone(), &app.doc);
+            app.worker.print(&ctx, app.print.settings.clone(), &app.doc, &list);
         }
     });
 }
 
 fn printing_body(app: &mut App, ui: &mut Ui) {
-    let (page, total) = app.print.progress.unwrap_or((0, app.doc.printable_pages().len()));
+    let (page, total) = app.print.progress.unwrap_or((0, selected_pages(app).map(|l| l.len()).unwrap_or(1)));
     ui.add_space(8.0);
     ui.label(format!("Đang in trang {} / {}…", page + 1, total.max(1)));
     ui.add_space(8.0);
@@ -166,7 +197,8 @@ type Warning = (String, Option<(String, Action)>);
 fn warnings(app: &App) -> Vec<Warning> {
     let mut out = Vec::new();
     // Ảnh độ phân giải thấp.
-    for page in app.doc.printable_pages() {
+    let pages = selected_pages(app).unwrap_or_default();
+    for &page in &pages {
         for cell in 0..app.doc.pages[page].cells.len() {
             if let Some((pl, c, photo)) = app.doc.placement(CellRef { page, cell }) {
                 let dpi = effective_dpi(&pl, photo.width, photo.height, c.rotation);
@@ -181,7 +213,7 @@ fn warnings(app: &App) -> Vec<Warning> {
     }
     // Ảnh rơi vào lề máy in không in được.
     if let Some(m) = app.current_metrics() {
-        let cut = app.doc.printable_pages().iter().any(|&page| {
+        let cut = pages.iter().any(|&page| {
             app.doc.cell_rects(page).iter().enumerate().any(|(i, r)| {
                 app.doc.pages[page].cells[i].is_some()
                     && (r.x < m.printable.x - 0.2
@@ -226,4 +258,15 @@ fn warning(ui: &mut Ui, text: &str, button: Option<&str>, on_click: impl FnOnce(
             }
         });
     ui.add_space(6.0);
+}
+
+/// Các trang (chỉ số từ 0) sẽ in theo lựa chọn trong hộp thoại; trang trống bị bỏ qua.
+pub fn selected_pages(app: &App) -> Result<Vec<usize>, String> {
+    let printable = app.doc.printable_pages();
+    let wanted = match app.print.range_mode {
+        1 => vec![app.page],
+        2 => crate::printing::parse_page_range(&app.print.range_text, app.doc.pages.len())?,
+        _ => return Ok(printable),
+    };
+    Ok(wanted.into_iter().filter(|p| printable.contains(p)).collect())
 }

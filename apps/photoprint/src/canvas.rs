@@ -5,8 +5,8 @@ use crate::app::{Action, App, DragPayload};
 use bpp_core::paper::fmt_mm;
 use bpp_core::placement::effective_dpi;
 use bpp_core::{CellRef, FitMode, RectMm};
-use bpp_ui::widgets::{dashed_rect, icon_button, muted_text};
-use bpp_ui::{icons, theme, Button, ButtonVariant, Tabs};
+use bpp_ui::widgets::{dashed_rect, icon_button, muted_text, tool_button};
+use bpp_ui::{icons, theme, Button, ButtonVariant};
 use egui::{pos2, vec2, Align2, Color32, CornerRadius, FontId, Rect, Sense, Stroke, StrokeKind, Ui};
 
 /// Dưới mức này ảnh in ra dễ bị mờ.
@@ -242,6 +242,13 @@ fn draw_info(app: &App, ui: &mut Ui, full: Rect) {
         );
         let g = ui.painter().layout_no_wrap(legend.clone(), FontId::proportional(12.0), pal.muted_foreground);
         chip(ui, pos2(full.right() - g.size().x - 36.0, full.top() + 14.0), &legend, Color32::from_rgb(220, 38, 38));
+    } else if let Some(e) = &app.print.metrics_error {
+        let msg = "Chưa đọc được vùng in của máy in";
+        let g = ui.painter().layout_no_wrap(msg.to_string(), FontId::proportional(12.0), pal.muted_foreground);
+        let pos = pos2(full.right() - g.size().x - 36.0, full.top() + 14.0);
+        chip(ui, pos, msg, Color32::from_rgb(180, 83, 9));
+        let hover = egui::Rect::from_min_size(pos, g.size() + egui::vec2(20.0, 10.0));
+        ui.interact(hover, ui.scope_id().with("metrics-err"), egui::Sense::hover()).on_hover_text(e.as_str());
     }
 }
 
@@ -301,9 +308,11 @@ fn draw_cell_toolbar(app: &mut App, ui: &mut Ui, v: &View, full: Rect) {
     let Some(content) = app.doc.cell(r).copied() else { return };
     let Some(cell) = app.doc.cell_rects(r.page).get(r.cell).map(|x| v.rect(*x)) else { return };
     let pal = theme::palette(ui.ctx());
-    let width = 470.0;
-    let x = (cell.center().x - width / 2.0).clamp(full.left() + 8.0, full.right() - width - 8.0);
-    let y = if cell.top() - 56.0 > full.top() + 44.0 { cell.top() - 52.0 } else { cell.top() + 8.0 };
+    // Kích thước ước lượng của thanh để đặt nó giữa phía trên ô, không tràn khỏi vùng vẽ.
+    let width = if content.mode == FitMode::Fill { 600.0 } else { 380.0 };
+    let height = if content.mode == FitMode::Fill { 80.0 } else { 62.0 };
+    let x = (cell.center().x - width / 2.0).max(full.left() + 8.0).min((full.right() - width - 8.0).max(full.left() + 8.0));
+    let y = if cell.top() - height - 6.0 > full.top() + 44.0 { cell.top() - height - 6.0 } else { cell.top() + 8.0 };
     egui::Area::new(ui.scope_id().with("cell-toolbar"))
         .fixed_pos(pos2(x, y))
         .order(egui::Order::Foreground)
@@ -316,39 +325,74 @@ fn draw_cell_toolbar(app: &mut App, ui: &mut Ui, v: &View, full: Rect) {
                 .inner_margin(egui::Margin::symmetric(6, 4))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 4.0;
-                        if icon_button(ui, icons::ROTATE_CCW, "Xoay trái 90° (Shift+R)").clicked() {
+                        ui.spacing_mut().item_spacing.x = 2.0;
+                        let rot_l = tool_button(ui, icons::ROTATE_CCW, "Xoay trái", false, false);
+                        if bpp_ui::tooltip(rot_l, "Xoay trái 90° (Shift+R)").clicked() {
                             app.push(Action::Rotate(r, false));
                         }
-                        if icon_button(ui, icons::ROTATE_CW, "Xoay phải 90° (R)").clicked() {
+                        let rot_r = tool_button(ui, icons::ROTATE_CW, "Xoay phải", false, false);
+                        if bpp_ui::tooltip(rot_r, "Xoay phải 90° (R)").clicked() {
                             app.push(Action::Rotate(r, true));
                         }
                         ui.add(bpp_ui::Separator::new().vertical());
-                        let mut m = FitMode::ALL.iter().position(|x| *x == content.mode).unwrap_or(1);
-                        let labels: Vec<&str> = FitMode::ALL.iter().map(|m| m.label()).collect();
-                        if ui.add(Tabs::new(&mut m, &labels)).changed() {
-                            app.push(Action::SetMode(r, FitMode::ALL[m]));
+                        let modes = [
+                            (FitMode::Fit, icons::SHRINK, "Vừa ô", "Hiện trọn ảnh, có thể có viền trắng"),
+                            (FitMode::Fill, icons::EXPAND, "Lấp đầy", "Phủ kín ô, cắt bớt phần thừa"),
+                            (FitMode::Stretch, icons::STRETCH_HORIZONTAL, "Kéo giãn", "Kéo giãn ảnh cho khít ô (méo tỉ lệ)"),
+                        ];
+                        for (mode, icon, label, hint) in modes {
+                            let b = tool_button(ui, icon, label, content.mode == mode, false);
+                            if bpp_ui::tooltip(b, hint).clicked() {
+                                app.push(Action::SetMode(r, mode));
+                            }
                         }
                         if content.mode == FitMode::Fill {
                             ui.add(bpp_ui::Separator::new().vertical());
-                            let mut z = content.zoom;
-                            let resp = ui.add(egui::Slider::new(&mut z, 1.0..=3.0).show_value(false));
+                            let out = tool_button(ui, icons::ZOOM_OUT, "Thu nhỏ", false, false);
+                            if bpp_ui::tooltip(out, "Thu nhỏ ảnh trong ô (cuộn chuột trên ảnh cũng được)").clicked() {
+                                app.push(Action::BeginContinuousEdit);
+                                app.push(Action::Zoom(r, content.zoom / 1.15));
+                            }
+                            // Thanh trượt theo thang log: 30% .. 300%.
+                            let (rect, _) = ui.allocate_exact_size(egui::vec2(110.0, 50.0), egui::Sense::hover());
+                            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(egui::vec2(4.0, 0.0))).layout(egui::Layout::top_down(egui::Align::Center)));
+                            child.add_space(9.0);
+                            let mut t = (content.zoom / 0.3).log10().clamp(0.0, 1.0);
+                            let resp = child.add(bpp_ui::Slider::new(&mut t, 0.0..=1.0));
                             if resp.drag_started() {
                                 app.push(Action::BeginContinuousEdit);
                             }
                             if resp.changed() {
-                                app.push(Action::Zoom(r, z));
+                                app.push(Action::Zoom(r, 0.3 * 10f32.powf(t)));
                             }
-                            bpp_ui::tooltip(resp, "Phóng to (cuộn chuột trên ảnh cũng được)");
+                            let pct = child.add(
+                                egui::Label::new(muted(&format!("{:.0}%", content.zoom * 100.0)))
+                                    .sense(egui::Sense::click())
+                                    .wrap_mode(egui::TextWrapMode::Extend),
+                            );
+                            if bpp_ui::tooltip(pct, "Bấm để về 100% (vừa phủ kín ô)").clicked() {
+                                app.push(Action::BeginContinuousEdit);
+                                app.push(Action::Zoom(r, 1.0));
+                            }
+                            let zin = tool_button(ui, icons::ZOOM_IN, "Phóng to", false, false);
+                            if bpp_ui::tooltip(zin, "Phóng to ảnh trong ô (cuộn chuột trên ảnh cũng được)").clicked() {
+                                app.push(Action::BeginContinuousEdit);
+                                app.push(Action::Zoom(r, content.zoom * 1.15));
+                            }
                         }
                         ui.add(bpp_ui::Separator::new().vertical());
-                        if icon_button(ui, icons::X, "Bỏ ảnh khỏi ô (Delete)").clicked() {
+                        let del = tool_button(ui, icons::TRASH_2, "Bỏ ảnh", false, true);
+                        if bpp_ui::tooltip(del, "Bỏ ảnh khỏi ô (Delete)").clicked() {
                             app.push(Action::Clear(r));
                         }
                     });
                     if content.mode == FitMode::Fill {
-                        muted_text(ui, "Kéo trong ô để chọn phần ảnh hiện ra");
+                        muted_text(ui, "Mẹo: kéo trong ô để chọn phần ảnh hiện ra");
                     }
                 });
         });
+}
+
+fn muted(text: &str) -> egui::RichText {
+    egui::RichText::new(text).size(12.0).weak()
 }

@@ -25,7 +25,11 @@ fn main() -> eframe::Result {
             .with_title("Better PhotoPrint")
             .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([960.0, 600.0])
-            .with_drag_and_drop(true),
+            .with_drag_and_drop(true)
+            // Không dùng thanh tiêu đề của Windows: thanh công cụ nằm sát mép trên
+            // và có sẵn nút thu nhỏ / phóng to / đóng.
+            .with_decorations(false)
+            .with_resizable(true),
         renderer,
         ..Default::default()
     };

@@ -75,8 +75,8 @@ impl PrintWorker {
         });
     }
 
-    pub fn print(&self, ctx: &egui::Context, settings: PrintSettings, doc: &Document) {
-        let pages = build_pages(doc);
+    pub fn print(&self, ctx: &egui::Context, settings: PrintSettings, doc: &Document, page_list: &[usize]) {
+        let pages = build_pages(doc, page_list);
         let n = pages.len();
         let tx = self.tx.clone();
         let ctx = ctx.clone();
@@ -96,13 +96,13 @@ impl PrintWorker {
     }
 }
 
-/// Dựng danh sách trang cần in từ tài liệu: bỏ qua trang trống, mỗi ô có
-/// ảnh thành một `PrintItem` tự đọc và dựng ảnh khi được gọi.
-pub fn build_pages(doc: &Document) -> Vec<PrintPage> {
+/// Dựng các trang cần in (`page_list`, chỉ số từ 0): mỗi ô có ảnh thành một
+/// `PrintItem` tự đọc và dựng ảnh khi được gọi.
+pub fn build_pages(doc: &Document, page_list: &[usize]) -> Vec<PrintPage> {
     // Ảnh dùng ở nhiều ô chỉ đọc một lần cho mỗi lần in.
     let cache: Arc<Mutex<HashMap<PhotoId, Arc<bpp_imaging::image::DynamicImage>>>> = Arc::default();
     let mut pages = Vec::new();
-    for page in doc.printable_pages() {
+    for &page in page_list.iter().filter(|&&p| p < doc.pages.len()) {
         let mut items = Vec::new();
         for cell in 0..doc.pages[page].cells.len() {
             let r = bpp_core::CellRef { page, cell };
@@ -134,4 +134,40 @@ pub fn build_pages(doc: &Document) -> Vec<PrintPage> {
         pages.push(items);
     }
     pages
+}
+
+/// Đọc chuỗi chọn trang kiểu "1-3, 5" (đánh số từ 1) thành chỉ số trang từ 0,
+/// đã sắp xếp, không trùng. Trang ngoài `1..=total` bị bỏ qua.
+pub fn parse_page_range(text: &str, total: usize) -> Result<Vec<usize>, String> {
+    let mut out = Vec::new();
+    for part in text.split([',', ';']).map(str::trim).filter(|p| !p.is_empty()) {
+        let num = |x: &str| x.trim().parse::<usize>().map_err(|_| format!("\"{part}\" không phải số trang"));
+        let (a, b) = match part.split_once(['-', '–']) {
+            Some((a, b)) => (num(a)?, if b.trim().is_empty() { total } else { num(b)? }),
+            None => {
+                let n = num(part)?;
+                (n, n)
+            }
+        };
+        let (a, b) = (a.min(b), a.max(b));
+        out.extend((a.max(1)..=b.min(total)).map(|n| n - 1));
+    }
+    out.sort_unstable();
+    out.dedup();
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_page_range;
+
+    #[test]
+    fn page_range() {
+        assert_eq!(parse_page_range("1-3, 5", 6).unwrap(), vec![0, 1, 2, 4]);
+        assert_eq!(parse_page_range("4-", 6).unwrap(), vec![3, 4, 5]);
+        assert_eq!(parse_page_range("3,1,3, 9", 4).unwrap(), vec![0, 2]);
+        assert_eq!(parse_page_range("5-2", 6).unwrap(), vec![1, 2, 3, 4]);
+        assert!(parse_page_range("a", 3).is_err());
+        assert!(parse_page_range("", 3).unwrap().is_empty());
+    }
 }

@@ -101,20 +101,29 @@ pub fn place(
             Placement { dst, src: UvRect::FULL }
         }
         FitMode::Fill => {
-            let s = (cell.w / iw).max(cell.h / ih) * zoom.max(1.0);
-            // Phần ảnh nhìn thấy, theo tỉ lệ 0..1.
-            let vis_u = (cell.w / s / iw).min(1.0);
-            let vis_v = (cell.h / s / ih).min(1.0);
-            let cu = 0.5 + pan[0].clamp(-1.0, 1.0) * (1.0 - vis_u) / 2.0;
-            let cv = 0.5 + pan[1].clamp(-1.0, 1.0) * (1.0 - vis_v) / 2.0;
-            let src = UvRect {
-                u0: cu - vis_u / 2.0,
-                v0: cv - vis_v / 2.0,
-                u1: cu + vis_u / 2.0,
-                v1: cv + vis_v / 2.0,
-            };
-            Placement { dst: cell, src }
+            // zoom = 1: ảnh vừa phủ kín ô. zoom > 1: phóng to; zoom < 1: thu nhỏ,
+            // ảnh nhỏ hơn ô theo chiều nào thì nằm giữa ô theo chiều đó.
+            let s = (cell.w / iw).max(cell.h / ih) * zoom.clamp(MIN_ZOOM, MAX_ZOOM);
+            let (x, w, u0, u1) = fill_axis(cell.x, cell.w, iw * s, pan[0]);
+            let (y, h, v0, v1) = fill_axis(cell.y, cell.h, ih * s, pan[1]);
+            Placement { dst: RectMm::new(x, y, w, h), src: UvRect { u0, v0, u1, v1 } }
         }
+    }
+}
+
+/// Giới hạn phóng/thu của chế độ Fill.
+pub const MIN_ZOOM: f32 = 0.2;
+pub const MAX_ZOOM: f32 = 5.0;
+
+/// Một chiều của chế độ Fill: ảnh dài `size` mm đặt vào đoạn `[start, start+len]`.
+/// Trả về (vị trí, độ dài) phần in ra và khoảng toạ độ ảnh 0..1 tương ứng.
+fn fill_axis(start: f32, len: f32, size: f32, pan: f32) -> (f32, f32, f32, f32) {
+    if size >= len {
+        let vis = len / size;
+        let c = 0.5 + pan.clamp(-1.0, 1.0) * (1.0 - vis) / 2.0;
+        (start, len, c - vis / 2.0, c + vis / 2.0)
+    } else {
+        (start + (len - size) / 2.0, size, 0.0, 1.0)
     }
 }
 
@@ -198,5 +207,17 @@ mod tests {
         // 2480 px trên 210 mm (8.27 in) = 300 DPI.
         let p = place(RectMm::new(0.0, 0.0, 210.0, 297.0), 2480, 3508, Rotation(0), FitMode::Fit, [0.0; 2], 1.0);
         assert!((effective_dpi(&p, 2480, 3508, Rotation(0)) - 300.0).abs() < 1.0);
+    }
+
+    #[test]
+    fn fill_zoom_out_shrinks_and_centers() {
+        let cell = RectMm::new(0.0, 0.0, 100.0, 100.0);
+        let p = place(cell, 2000, 1000, Rotation(0), FitMode::Fill, [0.0; 2], 0.5);
+        // Phủ kín cần 200 x 100 mm; thu 0,5 còn 100 x 50 mm: rộng vừa ô, cao nằm giữa.
+        assert!((p.dst.w - 100.0).abs() < 1e-3 && (p.dst.h - 50.0).abs() < 1e-3);
+        assert!((p.dst.y - 25.0).abs() < 1e-3);
+        assert_eq!(p.src, UvRect::FULL);
+        let p = place(cell, 2000, 1000, Rotation(0), FitMode::Fill, [0.0; 2], 0.25);
+        assert!((p.dst.w - 50.0).abs() < 1e-3 && (p.dst.x - 25.0).abs() < 1e-3);
     }
 }
