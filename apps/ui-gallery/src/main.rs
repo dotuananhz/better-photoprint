@@ -10,6 +10,7 @@ struct Gallery {
     sel: usize,
     on: bool,
     dark: bool,
+    zoom: f32,
 }
 
 impl eframe::App for Gallery {
@@ -46,6 +47,17 @@ impl eframe::App for Gallery {
                         ui.add(Badge::new("8 ảnh").variant(BadgeVariant::Secondary));
                         ui.add(Badge::new("55 DPI").variant(BadgeVariant::Destructive));
                     });
+                });
+                section(ui, "Icon (Lucide, vẽ bằng bộ đọc SVG riêng)", |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        for icon in icons::ALL {
+                            ui.add(icons::IconView::new(*icon).size(20.0)).on_hover_text(icon.name);
+                        }
+                    });
+                });
+                section(ui, "Thanh trượt", |ui| {
+                    ui.set_max_width(300.0);
+                    ui.add(bpp_ui::Slider::new(&mut self.zoom, 0.0..=1.0));
                 });
                 section(ui, "Bố cục chia ô", |ui| {
                     ui.horizontal(|ui| {
@@ -103,7 +115,7 @@ fn main() -> eframe::Result {
         opts,
         Box::new(|cc| {
             theme::install(&cc.egui_ctx);
-            Ok(Box::new(Gallery { tab: 0, sel: 0, on: true, dark: false }))
+            Ok(Box::new(Gallery { tab: 0, sel: 0, on: true, dark: false, zoom: 0.4 }))
         }),
     )
 }

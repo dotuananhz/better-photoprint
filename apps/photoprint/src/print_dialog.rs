@@ -104,11 +104,11 @@ fn settings_body(app: &mut App, ui: &mut Ui) {
     // ---- số bản ----
     row(ui, "Số bản", None, |ui| {
         let c = &mut app.print.settings.copies;
-        if ui.add(Button::new("+").variant(ButtonVariant::Outline)).clicked() {
+        if ui.add(Button::new("").icon(icons::PLUS).size(bpp_ui::ButtonSize::Icon).variant(ButtonVariant::Outline)).clicked() {
             *c = (*c + 1).min(99);
         }
         ui.label(RichText::new(format!("{c}")).size(15.0));
-        if ui.add(Button::new("−").variant(ButtonVariant::Outline)).clicked() {
+        if ui.add(Button::new("").icon(icons::MINUS).size(bpp_ui::ButtonSize::Icon).variant(ButtonVariant::Outline)).clicked() {
             *c = c.saturating_sub(1).max(1);
         }
     });
@@ -161,10 +161,8 @@ fn settings_body(app: &mut App, ui: &mut Ui) {
             });
     }
 
+    // Nút được xếp từ phải sang trái: nút In trước, rồi Huỷ.
     dialog_footer(ui, |ui| {
-        if ui.add(Button::new("Huỷ").variant(ButtonVariant::Outline)).clicked() {
-            app.print.open = false;
-        }
         let list = selection.clone().unwrap_or_default();
         let n = list.len();
         let ready = !app.print.settings.printer.is_empty() && n > 0;
@@ -173,6 +171,9 @@ fn settings_body(app: &mut App, ui: &mut Ui) {
             app.print.error = None;
             app.print.progress = None;
             app.worker.print(&ctx, app.print.settings.clone(), &app.doc, &list);
+        }
+        if ui.add(Button::new("Huỷ").variant(ButtonVariant::Outline)).clicked() {
+            app.print.open = false;
         }
     });
 }

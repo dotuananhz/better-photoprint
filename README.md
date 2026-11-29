@@ -38,7 +38,16 @@ File chạy nằm ở `target\release\better-photoprint.exe`, không cần cài 
 
 ## Về bộ giao diện
 
-`crates/ui` hiện mượn component cơ bản từ [shadcn-egui](https://github.com/oetiker/shadcn-egui) (MIT). App chỉ gọi qua `bpp_ui`, không gọi thẳng `shadcn_egui`, nên sau này thay bằng component tự làm chỉ cần sửa trong `crates/ui`. Dùng `ui-gallery` để so từng component khi thay.
+Toàn bộ giao diện nằm trong `crates/ui`, tự viết trên egui, không dùng thư viện component của ai khác (cách tổ chức giống SolidCraft):
+
+- `theme.rs`: bảng màu sáng/tối, bo góc, cỡ chữ, áp vào egui. Component nào cũng lấy màu từ đây.
+- `fonts.rs`: font Inter (đủ dấu tiếng Việt).
+- `icons/`: icon là file SVG nhúng vào chương trình, đọc bằng bộ đọc SVG tự viết và vẽ bằng tiny-skia đúng kích thước điểm ảnh, mỗi icon chỉ vẽ một lần. Muốn thêm icon: chép file SVG vào `crates/ui/assets/icons/` và thêm một dòng trong `icons/mod.rs`.
+- `button.rs`, `controls.rs` (Switch, Slider, Separator, Badge, Card, tooltip), `overlays.rs` (Select, Popover, Dialog), `tabs.rs`, `widgets.rs` (thẻ ảnh, ô bố cục, nút cửa sổ…).
+
+`cargo run -p ui-gallery` mở trang trưng bày mọi component.
+
+Tài nguyên bên ngoài (chỉ là dữ liệu, không phải mã): icon [Lucide](https://lucide.dev) (giấy phép ISC, `crates/ui/assets/icons/LICENSE-LUCIDE.txt`) và font [Inter](https://rsms.me/inter/) (SIL OFL 1.1, `crates/ui/assets/fonts/LICENSE-INTER.txt`).
 
 ## Chế độ demo (chụp màn hình tự động)
 

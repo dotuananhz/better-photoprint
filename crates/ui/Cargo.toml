@@ -1,6 +1,6 @@
 [package]
 name = "bpp-ui"
-description = "Bộ UI của Better PhotoPrint: lớp bọc quanh shadcn-egui cộng các widget riêng của app"
+description = "Bộ UI tự viết của Better PhotoPrint: theme, font, icon và component trên egui"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,7 +8,9 @@ license.workspace = true
 
 [dependencies]
 egui = { workspace = true }
-shadcn-egui = { workspace = true }
+log = { workspace = true }
+# Vẽ icon SVG ra điểm ảnh đúng kích thước hiển thị.
+tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd"] }
 
 [lints]
 workspace = true

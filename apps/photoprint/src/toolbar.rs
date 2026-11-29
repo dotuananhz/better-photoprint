@@ -63,7 +63,7 @@ fn paper_controls(app: &mut App, ui: &mut Ui) {
     let labels: Vec<String> = PaperSize::ALL.iter().map(|p| p.label()).collect();
     let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
     let mut idx = PaperSize::ALL.iter().position(|p| *p == app.doc.setup.paper).unwrap_or(0);
-    if ui.add(Select::new("paper", &mut idx, &refs).width(190.0)).changed() {
+    if ui.add(Select::new("paper", &mut idx, &refs).width(178.0)).changed() {
         app.push(Action::SetPaper(PaperSize::ALL[idx]));
     }
     let mut o = match app.doc.setup.orientation {
@@ -80,7 +80,7 @@ fn spacing_controls(app: &mut App, ui: &mut Ui) {
     let labels: Vec<String> = MARGINS.iter().map(|m| format!("{m} mm")).collect();
     let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
     let mut i = nearest(&MARGINS, app.doc.setup.margin_mm);
-    if ui.add(Select::new("margin", &mut i, &refs).width(84.0)).changed() {
+    if ui.add(Select::new("margin", &mut i, &refs).width(80.0)).changed() {
         app.push(Action::SetMargin(MARGINS[i]));
     }
     ui.add_space(4.0);
@@ -88,7 +88,7 @@ fn spacing_controls(app: &mut App, ui: &mut Ui) {
     let labels: Vec<String> = GAPS.iter().map(|m| format!("{m} mm")).collect();
     let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
     let mut i = nearest(&GAPS, app.doc.setup.gap_mm);
-    if ui.add(Select::new("gap", &mut i, &refs).width(84.0)).changed() {
+    if ui.add(Select::new("gap", &mut i, &refs).width(80.0)).changed() {
         app.push(Action::SetGap(GAPS[i]));
     }
 }
@@ -121,7 +121,7 @@ fn layout_button(app: &mut App, ui: &mut Ui) {
         Button::new(format!("Chia ô: {name}"))
             .icon(icons::LAYOUT_GRID)
             .variant(ButtonVariant::Outline)
-            .has_popup(true),
+            .has_popup(false),
     );
     // Chế độ chụp màn hình: mở sẵn bảng chia ô.
     let demo_id = egui::Id::unique("demo-open-layout");
