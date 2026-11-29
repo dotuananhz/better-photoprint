@@ -1,5 +1,5 @@
-# Kiểm tra mỗi lần đẩy code lên main hoặc mở pull request:
-# chạy test và clippy trên Windows (nền tảng chính của app).
+# Checks every push to main and every pull request:
+# runs the tests and clippy on Windows (the app's main platform).
 name: CI
 
 on:

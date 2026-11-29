@@ -1,6 +1,6 @@
-//! Phát hiện app bị treo: một thread nền nhắc vẽ lại mỗi giây và ghi lại nếu
-//! khung hình không chạy xong trong vài giây, kèm bước đang làm dở. File nhật
-//! ký nằm ở `%TEMP%\better-photoprint\treo.log`, gửi file này khi báo lỗi treo.
+//! Hang detection: a background thread requests a repaint every second and logs
+//! when a frame does not finish within a few seconds, with the step in progress.
+//! The log is `%TEMP%\better-photoprint\treo.log`; attach it when reporting a hang.
 
 use std::io::Write;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -9,7 +9,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 static LAST_FRAME_MS: AtomicU64 = AtomicU64::new(0);
 static FRAME_START_MS: AtomicU64 = AtomicU64::new(0);
-/// Khung hình chậm nhất từ lúc mở app (ms), để kiểm tra.
+/// Slowest frame since the app started (ms), for testing.
 pub static SLOWEST_FRAME_MS: AtomicU64 = AtomicU64::new(0);
 static IN_FRAME: AtomicBool = AtomicBool::new(false);
 static PHASE: Mutex<&'static str> = Mutex::new("khởi động");
@@ -18,7 +18,7 @@ fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
-/// Ghi lại bước đang làm (để biết treo ở đâu).
+/// Record the step in progress (to know where a hang happens).
 pub fn phase(name: &'static str) {
     if let Ok(mut p) = PHASE.lock() {
         *p = name;
@@ -52,7 +52,7 @@ pub fn start(ctx: egui::Context) {
         let mut reported = false;
         loop {
             std::thread::sleep(Duration::from_millis(1000));
-            // Nhắc vẽ lại để "không có khung hình" chỉ xảy ra khi thật sự bị kẹt.
+            // Request a repaint so "no frame" only happens when the UI is really stuck.
             ctx.request_repaint();
             let stalled_ms = now_ms().saturating_sub(LAST_FRAME_MS.load(Ordering::Relaxed));
             if stalled_ms > 4000 && !reported {

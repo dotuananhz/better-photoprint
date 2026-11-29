@@ -1,10 +1,10 @@
-//! Bố cục chia ô: một lưới có trọng số hàng/cột, mỗi ô có thể chiếm nhiều
-//! hàng hoặc nhiều cột (như Snap Layouts của Windows 11).
+//! Cell layouts: a grid with weighted rows/columns, where each cell can span
+//! several rows or columns (like Windows 11 Snap Layouts).
 
 use crate::geometry::RectMm;
 use serde::{Deserialize, Serialize};
 
-/// Một ô trong lưới.
+/// One cell in the grid.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CellSpec {
     pub row: u8,
@@ -25,16 +25,16 @@ impl CellSpec {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct GridLayout {
-    /// Tên hiển thị, ví dụ "2 hàng" hoặc "3 × 2".
+    /// Display name, e.g. "2 hàng" or "3 × 2".
     pub name: String,
     pub row_weights: Vec<f32>,
     pub col_weights: Vec<f32>,
-    /// Các ô theo thứ tự đọc (trái sang phải, trên xuống dưới).
+    /// Cells in reading order (left to right, top to bottom).
     pub cells: Vec<CellSpec>,
 }
 
 impl GridLayout {
-    /// Lưới đều `rows` x `cols`.
+    /// Uniform `rows` x `cols` grid.
     pub fn uniform(rows: u8, cols: u8) -> Self {
         let rows = rows.clamp(1, 12);
         let cols = cols.clamp(1, 12);
@@ -71,7 +71,7 @@ impl GridLayout {
         self.cells.len()
     }
 
-    /// Toạ độ mm của từng ô trong `area`, cách nhau `gap` mm.
+    /// Rectangle (mm) of each cell inside `area`, `gap` mm apart.
     pub fn cell_rects(&self, area: RectMm, gap: f32) -> Vec<RectMm> {
         let gap = gap.max(0.0);
         let xs = tracks(area.x, area.w, gap, &self.col_weights);
@@ -92,14 +92,14 @@ impl GridLayout {
             .collect()
     }
 
-    /// Các ô theo toạ độ chuẩn hoá 0..1 (dùng để vẽ hình minh hoạ).
+    /// Cells in normalized 0..1 coordinates (for drawing previews).
     pub fn normalized_rects(&self, gap_frac: f32) -> Vec<RectMm> {
         self.cell_rects(RectMm::new(0.0, 0.0, 1.0, 1.0), gap_frac)
     }
 }
 
-/// Chia đoạn `[start, start + len]` thành các rãnh theo trọng số, có khe `gap`.
-/// Trả về (vị trí bắt đầu, độ dài) của mỗi rãnh.
+/// Split `[start, start + len]` into weighted tracks separated by `gap`.
+/// Returns (start, length) of each track.
 fn tracks(start: f32, len: f32, gap: f32, weights: &[f32]) -> Vec<(f32, f32)> {
     let n = weights.len().max(1);
     let total_w: f32 = weights.iter().map(|w| w.max(0.0)).sum::<f32>().max(f32::EPSILON);
@@ -117,7 +117,7 @@ fn tracks(start: f32, len: f32, gap: f32, weights: &[f32]) -> Vec<(f32, f32)> {
     out
 }
 
-/// Các bố cục dựng sẵn trong bảng "Chia ô".
+/// Built-in layouts in the "Chia ô" (layout) panel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LayoutPreset {
     Single,
@@ -197,7 +197,7 @@ mod tests {
 
     #[test]
     fn two_a5_on_a4_portrait() {
-        // A4 dọc, không lề, không khe: 2 hàng = 2 ô 210 x 148.5 mm.
+        // A4 portrait, no margin, no gap: 2 rows = two 210 x 148.5 mm cells.
         let rects = LayoutPreset::TwoRows
             .layout()
             .cell_rects(RectMm::new(0.0, 0.0, 210.0, 297.0), 0.0);

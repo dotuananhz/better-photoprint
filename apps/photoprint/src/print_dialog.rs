@@ -1,5 +1,5 @@
-//! Hộp thoại In: chọn máy in, số bản, chất lượng, 2 mặt, thuộc tính driver,
-//! cảnh báo ảnh mờ và phần ảnh rơi vào lề không in được.
+//! Print dialog: printer, copies, quality, duplex, driver properties,
+//! warnings for blurry photos and for parts that fall into the unprintable margin.
 
 use crate::app::{Action, App};
 use bpp_core::paper::fmt_mm;
@@ -47,7 +47,7 @@ fn row(ui: &mut Ui, label: &str, hint: Option<&str>, add: impl FnOnce(&mut Ui)) 
 
 fn settings_body(app: &mut App, ui: &mut Ui) {
     let ctx = ui.ctx().clone();
-    // ---- máy in ----
+    // ---- printer ----
     if app.printers.is_empty() {
         let msg = if app.printers_loaded { "Không tìm thấy máy in nào trên máy" } else { "Đang tìm máy in…" };
         row(ui, "Máy in", None, |ui| {
@@ -71,7 +71,7 @@ fn settings_body(app: &mut App, ui: &mut Ui) {
         });
     }
 
-    // ---- chọn trang ----
+    // ---- page range ----
     let total = app.doc.pages.len();
     row(ui, "Trang", None, |ui| {
         let current = format!("Trang này ({})", app.page + 1);
@@ -99,7 +99,7 @@ fn settings_body(app: &mut App, ui: &mut Ui) {
         _ => {}
     }
 
-    // ---- số bản ----
+    // ---- copies ----
     row(ui, "Số bản", None, |ui| {
         let c = &mut app.print.settings.copies;
         if ui.add(Button::new("").icon(icons::PLUS).size(bpp_ui::ButtonSize::Icon).variant(ButtonVariant::Outline)).clicked() {
@@ -145,7 +145,7 @@ fn settings_body(app: &mut App, ui: &mut Ui) {
         }
     });
 
-    // ---- cảnh báo ----
+    // ---- warnings ----
     ui.add_space(6.0);
     for w in warnings(app) {
         warning(ui, &w.0, w.1.as_ref().map(|(label, _)| label.as_str()), |a| {
@@ -165,7 +165,7 @@ fn settings_body(app: &mut App, ui: &mut Ui) {
             });
     }
 
-    // Nút được xếp từ phải sang trái: nút In trước, rồi Huỷ.
+    // Buttons are laid out right to left: Print first, then Cancel.
     dialog_footer(ui, |ui| {
         let list = selection.clone().unwrap_or_default();
         let n = list.len();
@@ -201,7 +201,7 @@ type Warning = (String, Option<(String, Action)>);
 
 fn warnings(app: &App) -> Vec<Warning> {
     let mut out = Vec::new();
-    // Ảnh độ phân giải thấp.
+    // Low-resolution photos.
     let pages = selected_pages(app).unwrap_or_default();
     for &page in &pages {
         for cell in 0..app.doc.pages[page].cells.len() {
@@ -216,7 +216,7 @@ fn warnings(app: &App) -> Vec<Warning> {
             }
         }
     }
-    // Ảnh rơi vào lề máy in không in được.
+    // Photos that fall into the printer's unprintable margin.
     if let Some(m) = app.current_metrics() {
         let cut = pages.iter().any(|&page| {
             app.doc.cell_rects(page).iter().enumerate().any(|(i, r)| {
@@ -246,15 +246,16 @@ fn warnings(app: &App) -> Vec<Warning> {
 }
 
 fn warning(ui: &mut Ui, text: &str, button: Option<&str>, on_click: impl FnOnce(&mut App), app: &mut App) {
+    let pal = theme::palette(ui.ctx());
     egui::Frame::new()
-        .fill(egui::Color32::from_rgb(255, 251, 235))
-        .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(253, 230, 138)))
+        .fill(pal.warning_bg)
+        .stroke(egui::Stroke::new(1.0, pal.warning_border))
         .corner_radius(8)
         .inner_margin(egui::Margin::symmetric(12, 8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(format!("⚠ {text}")).color(egui::Color32::from_rgb(146, 64, 14)).size(12.5));
+                ui.label(RichText::new(format!("⚠ {text}")).color(pal.warning_fg).size(12.5));
             });
             if let Some(b) = button {
                 if ui.add(Button::new(b).variant(ButtonVariant::Outline)).clicked() {
@@ -265,7 +266,7 @@ fn warning(ui: &mut Ui, text: &str, button: Option<&str>, on_click: impl FnOnce(
     ui.add_space(6.0);
 }
 
-/// Các trang (chỉ số từ 0) sẽ in theo lựa chọn trong hộp thoại; trang trống bị bỏ qua.
+/// Pages (0-based) to print according to the dialog; empty pages are skipped.
 pub fn selected_pages(app: &App) -> Result<Vec<usize>, String> {
     let printable = app.doc.printable_pages();
     let wanted = match app.print.range_mode {

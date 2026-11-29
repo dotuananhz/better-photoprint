@@ -1,4 +1,4 @@
-//! Widget riêng của app, vẽ bằng egui Painter theo bảng màu của theme.
+//! The app's own widgets, drawn with the egui Painter using the theme palette.
 
 use crate::icons::Icon;
 use crate::theme::{palette, radius};
@@ -8,24 +8,24 @@ use egui::{
     TextureHandle, Ui, Vec2,
 };
 
-/// Nút chỉ có icon, kèm tooltip.
+/// Icon-only button with a tooltip.
 pub fn icon_button(ui: &mut Ui, icon: Icon, hint: &str) -> Response {
     let r = ui.add(Button::new(hint).icon(icon).size(ButtonSize::Icon).variant(ButtonVariant::Ghost));
     tooltip(r, hint)
 }
 
-/// Nút có icon và chữ.
+/// Button with an icon and text.
 pub fn button(ui: &mut Ui, icon: Icon, text: &str, variant: ButtonVariant) -> Response {
     ui.add(Button::new(text).icon(icon).variant(variant))
 }
 
-/// Viền đứt nét quanh `rect`.
+/// Dashed border around `rect`.
 pub fn dashed_rect(painter: &egui::Painter, rect: Rect, stroke: Stroke, dash: f32, gap: f32) {
     let pts = [rect.left_top(), rect.right_top(), rect.right_bottom(), rect.left_bottom(), rect.left_top()];
     painter.extend(Shape::dashed_line(&pts, stroke, dash, gap));
 }
 
-/// Ô minh hoạ một bố cục trong bảng "Chia ô". `cells` là toạ độ 0..1.
+/// Preview tile of a layout in the "Chia ô" (layout) panel. `cells` are 0..1 coordinates.
 pub fn layout_thumbnail(ui: &mut Ui, cells: &[Rect], aspect: f32, selected: bool, label: &str) -> Response {
     let p = palette(ui.ctx());
     let tile = vec2(88.0, 92.0);
@@ -40,7 +40,7 @@ pub fn layout_thumbnail(ui: &mut Ui, cells: &[Rect], aspect: f32, selected: bool
         Stroke::new(if selected { 2.0 } else { 1.0 }, if selected { p.ring } else { p.border }),
         StrokeKind::Inside,
     );
-    // Trang thu nhỏ theo đúng tỉ lệ khổ giấy.
+    // Miniature page at the paper's true proportions.
     let max = vec2(tile.x - 24.0, tile.y - 36.0);
     let size = if aspect >= max.x / max.y { vec2(max.x, max.x / aspect) } else { vec2(max.y * aspect, max.y) };
     let page = Rect::from_center_size(pos2(rect.center().x, rect.top() + 8.0 + max.y / 2.0), size);
@@ -64,7 +64,7 @@ pub fn layout_thumbnail(ui: &mut Ui, cells: &[Rect], aspect: f32, selected: bool
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-/// Thẻ ảnh trong danh sách: ảnh cắt vuông, tên file, nhãn góc (ví dụ "Trang 1").
+/// Photo card in the list: square-cropped photo, file name, corner badge (e.g. "Trang 1").
 pub fn photo_tile(
     ui: &mut Ui,
     size: f32,
@@ -105,7 +105,7 @@ pub fn paint_photo_tile(
             painter.text(rect.center(), Align2::CENTER_CENTER, "Đang tải…", FontId::proportional(11.0), p.muted_foreground);
         }
     }
-    // Dải tối dưới đáy để đọc tên file, bo theo hai góc dưới của ảnh.
+    // Dark strip at the bottom for reading the file name, rounded like the photo's bottom corners.
     let band = Rect::from_min_max(pos2(rect.left(), rect.bottom() - 22.0), rect.right_bottom());
     let band_radius = CornerRadius { nw: 0, ne: 0, sw: r, se: r };
     painter.rect_filled(band, band_radius, Color32::from_black_alpha(120));
@@ -121,14 +121,14 @@ pub fn paint_photo_tile(
     painter.rect_stroke(rect, CornerRadius::same(r), stroke, StrokeKind::Inside);
 }
 
-/// Một dòng chữ, quá dài thì cắt và thêm "…".
+/// Single line of text, truncated with "…" when too long.
 fn one_line(ui: &Ui, text: &str, font: FontId, max_width: f32) -> std::sync::Arc<egui::Galley> {
     let mut job = egui::text::LayoutJob::simple_singleline(text.to_string(), font, Color32::WHITE);
     job.wrap = egui::text::TextWrapping::truncate_at_width(max_width);
     ui.fonts_mut(|f| f.layout_job(job))
 }
 
-/// Vùng UV để ảnh lấp đầy khung (cắt phần thừa, giữ tỉ lệ).
+/// UV region that makes a photo fill its frame (crops the excess, keeps the aspect ratio).
 pub fn cover_uv(img: Vec2, frame: Vec2) -> Rect {
     if img.x <= 0.0 || img.y <= 0.0 || frame.x <= 0.0 || frame.y <= 0.0 {
         return Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
@@ -144,7 +144,7 @@ pub fn cover_uv(img: Vec2, frame: Vec2) -> Rect {
     }
 }
 
-/// Khung gợi ý thả file, viền đứt nét.
+/// Drop-target hint frame with a dashed border.
 pub fn drop_hint(ui: &mut Ui, text: &str, highlighted: bool) -> Response {
     let p = palette(ui.ctx());
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 52.0), Sense::click());
@@ -157,14 +157,14 @@ pub fn drop_hint(ui: &mut Ui, text: &str, highlighted: bool) -> Response {
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-/// Chữ phụ nhỏ, màu nhạt.
+/// Small, muted secondary text.
 pub fn muted_text(ui: &mut Ui, text: impl Into<String>) -> Response {
     let p = palette(ui.ctx());
     ui.label(egui::RichText::new(text.into()).color(p.muted_foreground).size(12.0))
 }
 
-/// Ba nút thu nhỏ / phóng to / đóng cho cửa sổ không viền (thanh công cụ nằm
-/// ở thanh tiêu đề). Gọi trong layout phải-sang-trái: nút Đóng nằm ngoài cùng.
+/// Minimize / maximize / close buttons for a borderless window (the toolbar is
+/// the title bar). Call inside a right-to-left layout: Close ends up outermost.
 pub fn window_controls(ui: &mut Ui, height: f32) {
     let maximized = ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false));
     let size = vec2(46.0, height);
@@ -225,8 +225,8 @@ fn caption_button(ui: &mut Ui, size: Vec2, kind: Caption) -> Response {
     resp
 }
 
-/// Vùng kéo cửa sổ: kéo để di chuyển, bấm đúp để phóng to / thu về.
-/// Gọi TRƯỚC khi vẽ các nút trên thanh, để các nút vẫn nhận được click.
+/// Window drag area: drag to move, double-click to maximize / restore.
+/// Call BEFORE drawing the buttons on the bar, so the buttons still get clicks.
 pub fn window_drag_area(ui: &mut Ui, rect: Rect) {
     let resp = ui.interact(rect, ui.scope_id().with("window-drag"), Sense::click_and_drag());
     if resp.double_clicked() {
@@ -237,8 +237,8 @@ pub fn window_drag_area(ui: &mut Ui, rect: Rect) {
     }
 }
 
-/// Mép kéo để đổi kích thước cửa sổ không viền. Gọi SAU cùng trong khung hình
-/// để mép nằm trên mọi thứ khác.
+/// Resize edges for a borderless window. Call LAST in the frame
+/// so the edges are on top of everything else.
 pub fn window_resize_edges(ui: &mut Ui) {
     use egui::{CursorIcon as C, ResizeDirection as D};
     if ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false) || i.viewport().fullscreen.unwrap_or(false)) {
@@ -264,8 +264,8 @@ pub fn window_resize_edges(ui: &mut Ui) {
     }
 }
 
-/// Nút dạng icon ở trên, chữ ở dưới (thanh công cụ của ô ảnh).
-/// `selected` tô nền cho nút đang bật (ví dụ chế độ Fit/Fill đang chọn).
+/// Button with an icon on top and a label below (the photo cell toolbar).
+/// `selected` fills the background of an active button (e.g. the current Fit/Fill mode).
 pub fn tool_button(ui: &mut Ui, icon: Icon, label: &str, selected: bool, destructive: bool) -> Response {
     let p = palette(ui.ctx());
     let font = FontId::proportional(11.0);
@@ -293,8 +293,8 @@ pub fn tool_button(ui: &mut Ui, icon: Icon, label: &str, selected: bool, destruc
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-/// Dấu chọn ở góc trái trên của thẻ ảnh: vòng trống khi rê chuột, dấu tích khi
-/// đã chọn, kèm viền đậm quanh thẻ.
+/// Selection mark at the top-left of a photo card: empty ring on hover, check mark
+/// when selected, plus a bold border around the card.
 pub fn paint_tile_selection(ui: &Ui, rect: Rect, selected: bool, hovered: bool) {
     if !selected && !hovered {
         return;

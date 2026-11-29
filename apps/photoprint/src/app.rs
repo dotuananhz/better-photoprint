@@ -1,8 +1,8 @@
-//! Trạng thái app và vòng vẽ chính.
+//! App state and the main frame loop.
 
 use crate::loader::{collect_images, Loaded, Loader};
 use crate::printing::{MetricsKey, PrintMsg, PrintWorker};
-use crate::settings::{Settings, KEY};
+use crate::settings::{Settings, ThemeMode, KEY};
 use bpp_core::{
     CellRef, Document, FitMode, GridLayout, Orientation, PageSetup, PaperSize, PhotoId,
 };
@@ -12,14 +12,14 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-/// Thứ đang được kéo: một ảnh từ danh sách, hoặc ảnh trong một ô.
+/// What is being dragged: a photo from the list, or the photo in a cell.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum DragPayload {
     Photo(PhotoId),
     Cell(CellRef),
 }
 
-/// Mọi thay đổi đi qua đây để có hoàn tác.
+/// Every change goes through here so it can be undone.
 #[derive(Clone, Debug)]
 pub enum Action {
     Assign(CellRef, PhotoId),
@@ -27,7 +27,7 @@ pub enum Action {
     Clear(CellRef),
     Rotate(CellRef, bool),
     SetMode(CellRef, FitMode),
-    /// Bắt đầu một thao tác kéo/zoom liên tục: lưu mốc hoàn tác một lần.
+    /// Start of a continuous drag/zoom: save one undo checkpoint.
     BeginContinuousEdit,
     Pan(CellRef, [f32; 2]),
     Zoom(CellRef, f32),
@@ -42,9 +42,9 @@ pub enum Action {
     Select(Option<CellRef>),
     AddFiles(Vec<PathBuf>),
     RemovePhoto(PhotoId),
-    /// Xoá nhiều ảnh đã chọn trong danh sách.
+    /// Remove the photos selected in the list.
     RemovePhotos(Vec<PhotoId>),
-    /// Bấm vào ảnh trong danh sách: (ảnh, giữ Ctrl, giữ Shift, danh sách đang hiện).
+    /// Click on a photo in the list: (photo, Ctrl held, Shift held, visible list).
     ClickPhoto(PhotoId, bool, bool, Vec<PhotoId>),
     SelectPhotos(Vec<PhotoId>),
     PlaceNext(PhotoId),
@@ -59,10 +59,10 @@ pub struct PrintUi {
     pub settings: PrintSettings,
     pub printer_idx: usize,
     pub metrics: Option<(MetricsKey, PageMetrics, Capabilities)>,
-    /// Thiết lập gần nhất đã gửi đi đo (đang đo hoặc đã có kết quả).
+    /// Last settings sent for measuring (in progress or already measured).
     pub metrics_pending: Option<MetricsKey>,
     pub metrics_error: Option<String>,
-    /// 0 = tất cả, 1 = trang đang xem, 2 = tự nhập.
+    /// 0 = all, 1 = current page, 2 = custom range.
     pub range_mode: usize,
     pub range_text: String,
     pub progress: Option<(usize, usize)>,
@@ -82,15 +82,15 @@ pub struct App {
     redo: Vec<Document>,
     pub page: usize,
     pub selected: Option<CellRef>,
-    /// Ảnh đang chọn trong danh sách (để xoá nhiều ảnh cùng lúc).
+    /// Photos selected in the list (to remove several at once).
     pub photo_sel: HashSet<PhotoId>,
     photo_anchor: Option<PhotoId>,
     pub library_tab: usize,
     pub thumbs: HashMap<PhotoId, egui::TextureHandle>,
-    /// Bản nét cho các ảnh trên trang đang xem: (cạnh dài px, texture).
-    /// Thumbnail 512 px phóng to lên ô lớn sẽ mờ hơn hẳn bản in thật.
+    /// Sharp copies of the photos on the current page: (long side in px, texture).
+    /// A 512 px thumbnail stretched over a large cell looks much blurrier than the print.
     pub previews: HashMap<PhotoId, (u32, egui::TextureHandle)>,
-    /// Bản preview đang đọc: ảnh → cạnh dài đã yêu cầu.
+    /// Previews being loaded: photo -> requested long side.
     pub preview_pending: HashMap<PhotoId, u32>,
     pub failed: HashMap<PhotoId, String>,
     loading: HashSet<PhotoId>,
@@ -102,15 +102,16 @@ pub struct App {
     pub worker: PrintWorker,
     pub layout_ui: LayoutUi,
     toast: Option<(String, Instant)>,
-    /// Vùng trang ở giữa cửa sổ (khung hình trước), để đặt thông báo ở góc phải dưới.
+    /// Page area in the middle of the window (previous frame), to place toasts bottom-right.
     pub canvas_rect: Option<egui::Rect>,
+    pub theme_mode: ThemeMode,
     pub hwnd: isize,
     actions: Vec<Action>,
     demo: Option<crate::app::Demo>,
 }
 
-/// Chế độ chạy tự động để chụp màn hình (dùng khi phát triển):
-/// BPP_DEMO=<thư mục ảnh> BPP_SCREENSHOT=<file.png> BPP_SCENE=main|layout|cell|print
+/// Automated mode for taking screenshots (development only):
+/// BPP_DEMO=<photo folder> BPP_SCREENSHOT=<file.png> BPP_SCENE=main|layout|cell|print
 pub struct Demo {
     out: PathBuf,
     scene: String,
@@ -121,8 +122,14 @@ pub struct Demo {
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         theme::install(&cc.egui_ctx);
-        cc.egui_ctx.set_theme(egui::Theme::Light);
-        let settings: Settings = cc.storage.and_then(|s| eframe::get_value(s, KEY)).unwrap_or_default();
+        let mut settings: Settings = cc.storage.and_then(|s| eframe::get_value(s, KEY)).unwrap_or_default();
+        // BPP_THEME=light|dark forces a theme (used for demo screenshots).
+        match std::env::var("BPP_THEME").as_deref() {
+            Ok("light") => settings.theme = ThemeMode::Light,
+            Ok("dark") => settings.theme = ThemeMode::Dark,
+            _ => {}
+        }
+        cc.egui_ctx.set_theme(settings.theme.preference());
         let mut doc = Document::new(settings.setup);
         doc.default_mode = settings.default_mode;
         if let Some(layout) = settings.layout.clone() {
@@ -175,6 +182,7 @@ impl App {
             layout_ui: LayoutUi { custom_rows: 2, custom_cols: 2, apply_all: true },
             toast: None,
             canvas_rect: None,
+            theme_mode: settings.theme,
             hwnd: window_handle(cc),
             actions: Vec::new(),
             demo: None,
@@ -193,7 +201,7 @@ impl App {
         self.actions.push(a);
     }
 
-    /// Đảm bảo có bản preview cạnh dài ít nhất `side` px cho ảnh `id`.
+    /// Make sure there is a preview with a long side of at least `side` px for photo `id`.
     pub fn want_preview(&mut self, ctx: &egui::Context, id: PhotoId, side: u32) {
         let have = self.previews.get(&id).map(|(s, _)| *s).unwrap_or(0);
         let asked = self.preview_pending.get(&id).copied().unwrap_or(0);
@@ -246,7 +254,7 @@ impl App {
         }
     }
 
-    /// Ô trống đầu tiên, ưu tiên ô đang chọn rồi đến trang hiện tại.
+    /// First empty cell, preferring the selected cell, then the current page.
     fn next_empty_cell(&self) -> Option<CellRef> {
         if let Some(sel) = self.selected {
             if self.doc.cell(sel).is_none() && sel.page < self.doc.pages.len() {
@@ -359,7 +367,7 @@ impl App {
             }
             AddFiles(files) => self.add_files(ctx, collect_images(&files)),
             RemovePhoto(id) => {
-                // Giữ lại thumbnail để Hoàn tác hiện được ảnh ngay.
+                // Keep the thumbnail so Undo can show the photo right away.
                 self.checkpoint();
                 self.doc.remove_photo(id);
                 self.photo_sel.remove(&id);
@@ -450,8 +458,8 @@ impl App {
         }
     }
 
-    /// Đồng bộ khổ giấy/hướng của tài liệu sang thiết lập in, và đo lại vùng
-    /// in được khi cần.
+    /// Copy the document's paper size/orientation into the print settings, and
+    /// re-measure the printable area when needed.
     pub fn sync_print_settings(&mut self, ctx: &egui::Context) {
         let s = &mut self.print.settings;
         if s.paper != self.doc.setup.paper || s.orientation != self.doc.setup.orientation {
@@ -471,7 +479,7 @@ impl App {
         }
     }
 
-    /// Vùng in được hiện tại, nếu đã đo xong cho đúng thiết lập.
+    /// Current printable area, if it has been measured for the current settings.
     pub fn current_metrics(&self) -> Option<&PageMetrics> {
         let (k, m, _) = self.print.metrics.as_ref()?;
         (k.paper == self.doc.setup.paper && k.orientation == self.doc.setup.orientation).then_some(m)
@@ -483,7 +491,7 @@ impl App {
                 Loaded::Ok { id, width, height, thumb } => {
                     self.loading.remove(&id);
                     self.doc.set_photo_size(id, width, height);
-                    // Ô đã nhận ảnh trước khi đọc xong: xoay lại cho đúng hướng.
+                    // A cell got the photo before it finished loading: fix its rotation.
                     for page in 0..self.doc.pages.len() {
                         for cell in 0..self.doc.pages[page].cells.len() {
                             let r = CellRef { page, cell };
@@ -501,7 +509,7 @@ impl App {
                 }
                 Loaded::Preview { id, side, image } => {
                     self.preview_pending.remove(&id);
-                    // Ảnh đã bị xoá hoặc không còn trên trang thì bỏ, khung sau sẽ dọn.
+                    // Photo removed or no longer on the page: drop it, the next frame cleans up.
                     if self.doc.photo(id).is_some() {
                         let tex = ctx.load_texture(format!("preview-{id}"), image, egui::TextureOptions::LINEAR);
                         self.previews.insert(id, (side, tex));
@@ -533,8 +541,8 @@ impl App {
                     log::warn!("Không lấy được danh sách máy in: {e}");
                 }
                 PrintMsg::Metrics { key, result } => {
-                    // Không xoá `metrics_pending`: thiết lập nào đã hỏi rồi thì không hỏi lại,
-                    // kể cả khi lỗi (trước đây lỗi làm app hỏi lại driver ở mọi khung hình).
+                    // Do not clear `metrics_pending`: settings already asked about are not asked
+                    // again, even on error (an error used to make the app query the driver every frame).
                     match result {
                         Ok((m, caps)) => {
                             self.print.metrics = Some((key, m, caps));
@@ -572,7 +580,7 @@ impl App {
     }
 
     fn handle_input(&mut self, ctx: &egui::Context) {
-        // File kéo từ Explorer vào cửa sổ.
+        // Files dragged from Explorer onto the window.
         let dropped: Vec<PathBuf> =
             ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
         if !dropped.is_empty() {
@@ -643,7 +651,7 @@ impl App {
         }
         ctx.request_repaint_after(Duration::from_millis(250));
         let p = theme::palette(ctx);
-        // Góc phải dưới vùng trang, ngang hàng với thanh chuyển trang.
+        // Bottom-right corner of the page area, level with the page bar.
         let corner = match self.canvas_rect {
             Some(r) => egui::pos2(r.right() - 24.0, r.bottom() - 14.0),
             None => ctx.content_rect().right_bottom() - egui::vec2(24.0, 14.0),
@@ -659,7 +667,7 @@ impl App {
                     .corner_radius(8)
                     .inner_margin(egui::Margin::symmetric(14, 10))
                     .show(ui, |ui| {
-                        // Chữ dài thì xuống dòng ở 380 px, không bị bóp thành cột hẹp.
+                        // Long text wraps at 380 px instead of being squeezed into a narrow column.
                         let galley = egui::WidgetText::from(egui::RichText::new(text.as_str()).color(p.background).size(13.0))
                             .into_galley(ui, Some(egui::TextWrapMode::Wrap), 380.0, egui::TextStyle::Body);
                         ui.add(egui::Label::new(galley));
@@ -675,8 +683,8 @@ impl App {
             match demo.scene.as_str() {
                 "empty" => {}
                 _ => {
-                    // Xếp sẵn vài ảnh, chừa ô trống cho cảnh "main".
-                    // Chỉ dùng để dựng cảnh chụp màn hình.
+                    // Pre-place a few photos, leaving an empty cell for the "main" scene.
+                    // Only used to set up screenshot scenes.
                     self.doc.auto_fill();
                     if demo.scene == "select" {
                         let ids: Vec<_> = self.doc.photos.iter().skip(1).take(3).map(|p| p.id).collect();
@@ -711,7 +719,7 @@ impl App {
                         };
                     }
                     if demo.scene == "printjob" {
-                        // In thật qua máy in đang chọn (trên Linux: máy in giả lập ghi PNG).
+                        // Really print to the selected printer (on Linux: the simulated printer writes PNGs).
                         self.doc.set_layout(0, bpp_core::LayoutPreset::Grid2x2.layout(), true);
                         self.doc.setup.margin_mm = 5.0;
                         self.actions.push(Action::OpenPrint);
@@ -725,7 +733,7 @@ impl App {
             }
         }
         ctx.request_repaint();
-        // Cảnh "stress": đổi Fit/Fill liên tục ở mọi khung hình để thử treo.
+        // "stress" scene: toggle Fit/Fill every frame to try to trigger a hang.
         if let Some(d) = self.demo.as_ref().filter(|d| d.scene == "stress" && d.frames > 25 && d.frames < 400) {
             let r = CellRef { page: 0, cell: 1 };
             let m = FitMode::ALL[(d.frames as usize) % 3];
@@ -733,7 +741,7 @@ impl App {
             self.actions.push(Action::SetMode(r, m));
             self.actions.push(Action::Zoom(r, 0.3 + (d.frames % 50) as f32 * 0.05));
             self.library_tab = (d.frames as usize / 2) % 3;
-            // Hộp thoại In đổi kích thước liên tục (chọn trang, công tắc, cảnh báo).
+            // Print dialog keeps changing size (page range, switches, warnings).
             if d.frames == 30 {
                 self.actions.push(Action::OpenPrint);
             }
@@ -829,12 +837,13 @@ impl eframe::App for App {
             printer,
             high_quality: self.print.settings.high_quality,
             color: self.print.settings.color,
+            theme: self.theme_mode,
         };
         eframe::set_value(storage, KEY, &s);
     }
 }
 
-/// HWND của cửa sổ chính (để hộp thoại driver máy in nằm trên app).
+/// HWND of the main window (so the printer driver dialog stays on top of the app).
 fn window_handle(cc: &eframe::CreationContext<'_>) -> isize {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     match cc.window_handle().map(|h| h.as_raw()) {

@@ -1,4 +1,4 @@
-//! Thanh công cụ trên cùng: khổ giấy, hướng, chia ô, lề, hoàn tác, In.
+//! Top toolbar: paper size, orientation, layout, margins, undo, Print.
 
 use crate::app::{Action, App};
 use bpp_core::{GridLayout, LayoutPreset, Orientation, PaperSize};
@@ -6,7 +6,7 @@ use bpp_ui::widgets::{icon_button, layout_thumbnail, muted_text, window_controls
 use bpp_ui::{icons, popover_header, theme, Button, ButtonVariant, Popover, Select, Separator, Switch, Tabs};
 use egui::{Align, Layout, Rect, Ui};
 
-/// Chiều cao thanh công cụ (cũng là thanh tiêu đề của cửa sổ).
+/// Toolbar height (it is also the window's title bar).
 const BAR_HEIGHT: f32 = 52.0;
 
 const MARGINS: [f32; 5] = [0.0, 3.0, 5.0, 8.0, 10.0];
@@ -23,13 +23,13 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         )
         .exact_size(BAR_HEIGHT)
         .show(ui, |ui| {
-            // Thanh công cụ cũng là thanh tiêu đề: chỗ trống kéo được cửa sổ.
+            // The toolbar is also the title bar: empty space drags the window.
             let bar = ui.max_rect();
             window_drag_area(ui, bar);
             ui.horizontal_centered(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 let (logo, _) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::hover());
-                icons::paint_logo(ui.painter(), logo, &icons::PRINTER, egui::Color32::from_rgb(24, 24, 27));
+                icons::paint_logo(ui.painter(), logo, &icons::PRINTER, p.brand);
                 paper_controls(app, ui);
                 ui.add(Separator::new().vertical());
                 layout_button(app, ui);
@@ -86,7 +86,7 @@ fn spacing_controls(app: &mut App, ui: &mut Ui) {
         app.push(Action::SetMargin(MARGINS[i]));
     }
     ui.add_space(4.0);
-    // Khoảng cách giữa các ô chỉ có nghĩa khi trang đã chia từ 2 ô trở lên.
+    // Spacing between cells only matters once the page has 2 or more cells.
     let split = app.current_layout().cells.len() > 1;
     ui.add_enabled_ui(split, |ui| {
         label(ui, "Khoảng cách");
@@ -103,7 +103,7 @@ fn spacing_controls(app: &mut App, ui: &mut Ui) {
     });
 }
 
-/// Nhãn trước mỗi ô chọn trên thanh công cụ.
+/// Label in front of each picker on the toolbar.
 fn label(ui: &mut Ui, text: &str) {
     let p = theme::palette(ui.ctx());
     ui.label(egui::RichText::new(text).size(14.0).color(p.muted_foreground));
@@ -133,7 +133,7 @@ fn layout_button(app: &mut App, ui: &mut Ui) {
             .variant(ButtonVariant::Outline)
             .has_popup(false),
     );
-    // Chế độ chụp màn hình: mở sẵn bảng chia ô.
+    // Screenshot mode: open the layout panel.
     let demo_id = egui::Id::unique("demo-open-layout");
     if ui.ctx().data_mut(|d| d.remove_temp::<bool>(demo_id)).unwrap_or(false) {
         egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&resp));

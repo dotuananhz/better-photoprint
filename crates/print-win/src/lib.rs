@@ -1,7 +1,7 @@
-//! In ra máy in.
+//! Printing.
 //!
-//! Trên Windows dùng Win32 GDI (xem `gdi.rs`). Trên hệ khác có một máy in
-//! giả lập để phát triển: mỗi trang được ghi thành file PNG.
+//! On Windows this uses Win32 GDI (see `gdi.rs`). Elsewhere there is a simulated
+//! printer for development: each page is written as a PNG file.
 
 use bpp_core::{Orientation, PaperSize, RectMm};
 use image::RgbImage;
@@ -18,7 +18,7 @@ mod simulated;
 #[cfg(not(windows))]
 use simulated as backend;
 
-/// Độ phân giải tối đa app tự dựng ảnh; trên mức này để GDI phóng tiếp.
+/// Highest resolution the app renders itself; above it, GDI does the scaling.
 pub const MAX_RENDER_DPI: f32 = 600.0;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -27,7 +27,7 @@ pub struct PrinterInfo {
     pub is_default: bool,
 }
 
-/// Thiết lập một lần in.
+/// Settings for one print job.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PrintSettings {
     pub printer: String,
@@ -36,11 +36,11 @@ pub struct PrintSettings {
     pub copies: u16,
     pub duplex: bool,
     pub high_quality: bool,
-    /// In màu (`false`: đen trắng).
+    /// Print in color (`false`: black and white).
     pub color: bool,
-    /// DEVMODE do hộp thoại của driver trả về (loại giấy, không viền...).
+    /// DEVMODE returned by the driver's dialog (paper type, borderless...).
     pub driver_devmode: Option<Vec<u8>>,
-    /// Giữ mã khổ giấy của driver (ví dụ "A4 không viền") thay vì mã chuẩn.
+    /// Keep the driver's paper code (e.g. "A4 borderless") instead of the standard one.
     pub keep_driver_paper: bool,
 }
 
@@ -60,15 +60,15 @@ impl PrintSettings {
     }
 }
 
-/// Hình học trang thật của máy in với thiết lập hiện tại.
+/// The printer's real page geometry with the current settings.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PageMetrics {
     pub dpi_x: f32,
     pub dpi_y: f32,
-    /// Kích thước cả tờ giấy, mm.
+    /// Size of the whole sheet, mm.
     pub paper_w_mm: f32,
     pub paper_h_mm: f32,
-    /// Vùng máy in in được, mm, tính từ góc trên trái tờ giấy.
+    /// Area the printer can print, mm, from the top-left corner of the sheet.
     pub printable: RectMm,
 }
 
@@ -77,9 +77,9 @@ pub struct Capabilities {
     pub duplex: bool,
 }
 
-/// Một ảnh cần in: vị trí trên trang (mm) và hàm dựng bitmap RGB đúng số
-/// pixel được yêu cầu. Hàm được gọi lúc in, lần lượt từng ảnh, để không
-/// giữ mọi ảnh trong bộ nhớ cùng lúc.
+/// A photo to print: its position on the page (mm) and a function that renders an
+/// RGB bitmap at the requested pixel size. It is called while printing, one photo
+/// at a time, so not every photo is held in memory at once.
 pub struct PrintItem {
     pub dst: RectMm,
     pub render: Box<dyn Fn(u32, u32) -> Option<RgbImage> + Send>,
@@ -108,7 +108,7 @@ impl std::fmt::Display for PrintError {
 
 impl std::error::Error for PrintError {}
 
-/// Danh sách máy in đã cài, máy mặc định đứng đầu.
+/// Installed printers, the default one first.
 pub fn list_printers() -> Result<Vec<PrinterInfo>, PrintError> {
     let mut list = backend::list_printers()?;
     list.sort_by_key(|p| !p.is_default);
@@ -123,14 +123,14 @@ pub fn page_metrics(settings: &PrintSettings) -> Result<PageMetrics, PrintError>
     backend::page_metrics(settings)
 }
 
-/// Mở hộp thoại thuộc tính riêng của driver. Trả về `true` nếu người dùng
-/// bấm OK. `hwnd` là cửa sổ cha (0 nếu không có).
+/// Open the driver's own properties dialog. Returns `true` if the user
+/// clicked OK. `hwnd` is the parent window (0 if none).
 pub fn edit_driver_settings(hwnd: isize, settings: &mut PrintSettings) -> Result<bool, PrintError> {
     backend::edit_driver_settings(hwnd, settings)
 }
 
-/// In các trang. `on_page(i, n)` được gọi trước khi in trang thứ `i`.
-/// Đặt `cancel` thành true để dừng giữa chừng.
+/// Print the pages. `on_page(i, n)` is called before page `i` is printed.
+/// Set `cancel` to true to stop part way through.
 pub fn print(
     settings: &PrintSettings,
     job_name: &str,
@@ -144,12 +144,12 @@ pub fn print(
     backend::print(settings, job_name, pages, on_page, cancel)
 }
 
-/// Số pixel cần dựng cho một ô rộng `mm` ở `dpi`, giới hạn ở [`MAX_RENDER_DPI`].
+/// Pixels to render for a cell `mm` wide at `dpi`, capped at [`MAX_RENDER_DPI`].
 pub fn render_pixels(mm: f32, dpi: f32) -> u32 {
     ((mm / 25.4) * dpi.min(MAX_RENDER_DPI)).round().max(1.0) as u32
 }
 
-/// Đổi mm sang pixel thiết bị, tính từ góc vùng in được.
+/// Convert mm to device pixels, measured from the corner of the printable area.
 pub fn mm_to_device(mm: f32, dpi: f32, offset_px: f32) -> i32 {
     ((mm / 25.4) * dpi - offset_px).round() as i32
 }
@@ -160,7 +160,7 @@ mod tests {
 
     #[test]
     fn device_coordinates() {
-        // 148.5 mm ở 600 DPI = 3508 px; lề vật lý 100 px.
+        // 148.5 mm at 600 DPI = 3508 px; physical margin 100 px.
         assert_eq!(mm_to_device(148.5, 600.0, 100.0), 3408);
         assert_eq!(render_pixels(210.0, 1200.0), 4961);
     }

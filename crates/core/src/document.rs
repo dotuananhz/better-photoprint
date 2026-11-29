@@ -1,5 +1,5 @@
-//! Tài liệu in: danh sách ảnh và các trang, mỗi trang có một bố cục và
-//! nội dung từng ô.
+//! The print document: the photo list and the pages, each page with a layout
+//! and the content of each cell.
 
 use crate::geometry::RectMm;
 use crate::layout::{GridLayout, LayoutPreset};
@@ -10,8 +10,8 @@ use std::path::PathBuf;
 
 pub type PhotoId = u64;
 
-/// Một ảnh đã nhập. `width`/`height` là kích thước sau khi xoay theo EXIF;
-/// bằng 0 khi ảnh chưa đọc xong.
+/// An imported photo. `width`/`height` are the size after EXIF rotation;
+/// 0 until the photo has been loaded.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PhotoMeta {
     pub id: PhotoId,
@@ -27,7 +27,7 @@ impl PhotoMeta {
     }
 }
 
-/// Ảnh đặt trong một ô và cách hiển thị nó.
+/// A photo placed in a cell and how it is shown.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CellContent {
     pub photo: PhotoId,
@@ -46,7 +46,7 @@ impl CellContent {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Page {
     pub layout: GridLayout,
-    /// Cùng độ dài với `layout.cells`.
+    /// Same length as `layout.cells`.
     pub cells: Vec<Option<CellContent>>,
 }
 
@@ -61,7 +61,7 @@ impl Page {
     }
 }
 
-/// Vị trí một ô: (trang, ô).
+/// Position of a cell: (page, cell).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct CellRef {
     pub page: usize,
@@ -73,7 +73,7 @@ pub struct Document {
     pub setup: PageSetup,
     pub pages: Vec<Page>,
     pub photos: Vec<PhotoMeta>,
-    /// Chế độ mặc định cho ảnh mới đặt vào ô.
+    /// Default mode for photos newly placed in a cell.
     pub default_mode: FitMode,
     next_id: PhotoId,
 }
@@ -85,7 +85,7 @@ impl Default for Document {
 }
 
 impl Document {
-    /// Tài liệu mới: một trang A4 với bố cục 2 hàng (2 ảnh A5).
+    /// New document: one A4 page with a 2-row layout (two A5 photos).
     pub fn new(setup: PageSetup) -> Self {
         Self {
             setup,
@@ -96,7 +96,7 @@ impl Document {
         }
     }
 
-    // ---- ảnh ------------------------------------------------------------
+    // ---- photos ------------------------------------------------------------
 
     pub fn add_photo(&mut self, path: PathBuf) -> PhotoId {
         let id = self.next_id;
@@ -120,7 +120,7 @@ impl Document {
         }
     }
 
-    /// Xoá ảnh khỏi danh sách và khỏi mọi ô.
+    /// Remove a photo from the list and from every cell.
     pub fn remove_photo(&mut self, id: PhotoId) {
         self.photos.retain(|p| p.id != id);
         for page in &mut self.pages {
@@ -132,7 +132,7 @@ impl Document {
         }
     }
 
-    /// Các trang (đánh số từ 0) đang dùng ảnh `id`.
+    /// Pages (0-based) that use photo `id`.
     pub fn pages_using(&self, id: PhotoId) -> Vec<usize> {
         self.pages
             .iter()
@@ -150,7 +150,7 @@ impl Document {
         self.photos.iter().filter(|p| !self.is_placed(p.id)).count()
     }
 
-    // ---- hình học -------------------------------------------------------
+    // ---- geometry ----------------------------------------------------------
 
     pub fn cell_rects(&self, page: usize) -> Vec<RectMm> {
         match self.pages.get(page) {
@@ -167,7 +167,7 @@ impl Document {
         self.pages.get_mut(r.page)?.cells.get_mut(r.cell)?.as_mut()
     }
 
-    /// Cách đặt ảnh trong ô `r`, nếu ô có ảnh đã đọc xong.
+    /// How the photo is placed in cell `r`, if the cell has a loaded photo.
     pub fn placement(&self, r: CellRef) -> Option<(Placement, &CellContent, &PhotoMeta)> {
         let content = self.cell(r)?;
         let photo = self.photo(content.photo)?;
@@ -179,9 +179,9 @@ impl Document {
         Some((p, content, photo))
     }
 
-    // ---- sửa ô ----------------------------------------------------------
+    // ---- cell edits --------------------------------------------------------
 
-    /// Đặt ảnh vào ô, tự xoay cho cùng hướng với ô.
+    /// Put a photo in a cell, rotating it to match the cell's orientation.
     pub fn assign(&mut self, r: CellRef, photo: PhotoId) {
         let Some(rect) = self.cell_rects(r.page).get(r.cell).copied() else { return };
         let mut content = CellContent::new(photo, self.default_mode);
@@ -199,7 +199,7 @@ impl Document {
         }
     }
 
-    /// Đổi chỗ nội dung hai ô (kéo ảnh từ ô này sang ô kia).
+    /// Swap the contents of two cells (dragging a photo from one cell to another).
     pub fn swap_cells(&mut self, a: CellRef, b: CellRef) {
         if a == b {
             return;
@@ -213,7 +213,7 @@ impl Document {
         if let Some(slot) = self.pages.get_mut(b.page).and_then(|p| p.cells.get_mut(b.cell)) {
             *slot = reset(ca);
         }
-        // Tính lại hướng xoay cho ô mới.
+        // Recompute the rotation for the new cell.
         for r in [a, b] {
             if let Some(c) = self.cell(r).copied() {
                 self.assign(r, c.photo);
@@ -224,7 +224,7 @@ impl Document {
         }
     }
 
-    /// Xoay lại tự động mọi ô (sau khi đổi hướng giấy hoặc bố cục).
+    /// Re-apply automatic rotation to every cell (after changing orientation or layout).
     pub fn reorient_all(&mut self) {
         for page in 0..self.pages.len() {
             for cell in 0..self.pages[page].cells.len() {
@@ -239,7 +239,7 @@ impl Document {
         }
     }
 
-    // ---- trang ----------------------------------------------------------
+    // ---- pages -----------------------------------------------------------
 
     pub fn add_page(&mut self, after: usize) -> usize {
         let layout = self
@@ -260,8 +260,8 @@ impl Document {
         }
     }
 
-    /// Đổi bố cục của một trang hoặc mọi trang. Ảnh đang có được giữ theo
-    /// thứ tự; ảnh không còn chỗ chuyển sang trang mới thêm phía sau.
+    /// Change the layout of one page or of every page. Existing photos keep their
+    /// order; photos that no longer fit move to new pages appended at the end.
     pub fn set_layout(&mut self, page: usize, layout: GridLayout, all_pages: bool) {
         let range: Vec<usize> = if all_pages { (0..self.pages.len()).collect() } else { vec![page] };
         if all_pages {
@@ -300,8 +300,8 @@ impl Document {
         self.reorient_all();
     }
 
-    /// Xếp các ảnh chưa dùng vào ô trống, thêm trang khi hết chỗ.
-    /// Trả về số ảnh đã xếp.
+    /// Put unused photos into empty cells, adding pages when there is no room left.
+    /// Returns the number of photos placed.
     pub fn auto_fill(&mut self) -> usize {
         let pending: Vec<PhotoId> =
             self.photos.iter().filter(|p| !self.is_placed(p.id)).map(|p| p.id).collect();
@@ -332,14 +332,14 @@ impl Document {
         placed
     }
 
-    /// Bỏ các trang trống ở cuối (luôn giữ ít nhất một trang).
+    /// Drop empty pages at the end (always keeps at least one page).
     pub fn trim_trailing_empty_pages(&mut self) {
         while self.pages.len() > 1 && self.pages.last().is_some_and(|p| p.filled() == 0) {
             self.pages.pop();
         }
     }
 
-    /// Số trang có ít nhất một ảnh.
+    /// Number of pages with at least one photo.
     pub fn printable_pages(&self) -> Vec<usize> {
         (0..self.pages.len()).filter(|&i| self.pages[i].filled() > 0).collect()
     }
@@ -371,7 +371,7 @@ mod tests {
     fn auto_rotation_on_assign() {
         let mut d = doc_with(1);
         d.set_layout(0, LayoutPreset::TwoCols.layout(), false);
-        // Ô 105 x 297 dọc, ảnh ngang => xoay 90°.
+        // Portrait 105 x 297 cell, landscape photo => rotate 90°.
         d.assign(CellRef { page: 0, cell: 0 }, 1);
         assert_eq!(d.cell(CellRef { page: 0, cell: 0 }).unwrap().rotation, Rotation(1));
     }

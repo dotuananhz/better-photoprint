@@ -1,4 +1,4 @@
-//! Hộp thoại "Thông tin ứng dụng" và kiểm tra bản cập nhật trên GitHub Releases.
+//! "About" dialog and the update check against GitHub Releases.
 
 use crate::app::App;
 use bpp_ui::widgets::muted_text;
@@ -9,14 +9,14 @@ use std::sync::mpsc::{channel, Receiver};
 pub const APP_NAME: &str = "Better PhotoPrint";
 pub const MAINTAINER: &str = "Do Tuan Anh";
 pub const COPYRIGHT: &str = "© Kahald Team";
-/// Mã nguồn mở, dùng miễn phí nhưng không được dùng vào mục đích thương mại.
+/// Open source, free to use, but not for commercial purposes.
 pub const LICENSE: &str = "PolyForm Noncommercial 1.0.0";
 pub const LICENSE_NOTE: &str = "Mã nguồn mở, miễn phí cho mục đích phi thương mại. Không được dùng để kinh doanh.";
 pub const LICENSE_URL: &str = "https://github.com/dotuananhz/better-photoprint/blob/main/LICENSE.md";
 pub const REPO: &str = "dotuananhz/better-photoprint";
 
-/// Phiên bản: lấy từ tag khi GitHub Actions build bản phát hành (BPP_VERSION),
-/// không có thì dùng phiên bản trong Cargo.toml.
+/// Version: taken from the tag when GitHub Actions builds a release (BPP_VERSION),
+/// otherwise the version in Cargo.toml.
 pub fn version() -> &'static str {
     option_env!("BPP_VERSION").map(|v| v.trim_start_matches('v')).unwrap_or(env!("CARGO_PKG_VERSION"))
 }
@@ -80,7 +80,7 @@ fn body(app: &mut App, ui: &mut Ui) {
     let p = theme::palette(ui.ctx());
     ui.horizontal(|ui| {
         let (rect, _) = ui.allocate_exact_size(egui::vec2(52.0, 52.0), egui::Sense::hover());
-        icons::paint_logo(ui.painter(), rect, &icons::PRINTER, egui::Color32::from_rgb(24, 24, 27));
+        icons::paint_logo(ui.painter(), rect, &icons::PRINTER, p.brand);
         ui.add_space(6.0);
         ui.vertical(|ui| {
             ui.add_space(4.0);
@@ -104,7 +104,7 @@ fn body(app: &mut App, ui: &mut Ui) {
     ui.add(egui::Label::new(RichText::new(LICENSE_NOTE).size(12.5).color(p.muted_foreground)).wrap());
     ui.add_space(10.0);
 
-    // ---- cập nhật ----
+    // ---- updates ----
     let state = app.about.state.clone();
     egui::Frame::new().fill(p.muted).corner_radius(theme::RADIUS).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
         ui.set_width(ui.available_width());
@@ -152,8 +152,8 @@ fn info_row(ui: &mut Ui, label: &str, value: &str) {
     });
 }
 
-/// Hỏi GitHub bản phát hành mới nhất. Dùng `curl` có sẵn trong Windows 10/11
-/// để khỏi kéo thêm thư viện mạng và TLS vào app.
+/// Ask GitHub for the latest release. Uses the `curl` that ships with Windows 10/11
+/// so the app does not pull in an HTTP and TLS stack.
 fn check_latest() -> UpdateState {
     let url = format!("https://api.github.com/repos/{REPO}/releases/latest");
     let mut cmd = std::process::Command::new("curl");
@@ -177,7 +177,7 @@ fn check_latest() -> UpdateState {
     parse_release(&String::from_utf8_lossy(&out.stdout), version())
 }
 
-/// Đọc JSON của GitHub và so với phiên bản đang chạy.
+/// Parse GitHub's JSON and compare it with the running version.
 pub fn parse_release(json: &str, current: &str) -> UpdateState {
     let v: serde_json::Value = match serde_json::from_str(json) {
         Ok(v) => v,
@@ -199,7 +199,7 @@ pub fn parse_release(json: &str, current: &str) -> UpdateState {
     }
 }
 
-/// `latest` có mới hơn `current` không (so từng số, bỏ chữ "v" ở đầu).
+/// Whether `latest` is newer than `current` (number by number, ignoring a leading "v").
 pub fn is_newer(latest: &str, current: &str) -> bool {
     let parse = |s: &str| -> Vec<u64> {
         s.trim().trim_start_matches(['v', 'V']).split(['.', '-', '+']).map_while(|p| p.parse().ok()).collect()

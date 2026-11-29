@@ -1,6 +1,6 @@
-//! Better PhotoPrint: xếp nhiều ảnh lên một tờ giấy và in đúng kích thước.
+//! Better PhotoPrint: lay out several photos on one sheet and print them at their true size.
 
-// Bản release trên Windows không mở cửa sổ console.
+// Release builds on Windows do not open a console window.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod about;
@@ -17,7 +17,7 @@ mod watchdog;
 fn main() -> eframe::Result {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
 
-    // BPP_RENDERER=glow dùng OpenGL (hữu ích trên máy ảo không có GPU).
+    // BPP_RENDERER=glow uses OpenGL (useful in VMs without a GPU).
     let renderer = match std::env::var("BPP_RENDERER").as_deref() {
         Ok("glow") => eframe::Renderer::Glow,
         _ => eframe::Renderer::Wgpu,
@@ -28,8 +28,8 @@ fn main() -> eframe::Result {
             .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([1240.0, 640.0])
             .with_drag_and_drop(true)
-            // Không dùng thanh tiêu đề của Windows: thanh công cụ nằm sát mép trên
-            // và có sẵn nút thu nhỏ / phóng to / đóng.
+            // No Windows title bar: the toolbar sits at the top edge
+            // and has its own minimize / maximize / close buttons.
             .with_decorations(false)
             .with_resizable(true)
             .with_icon(std::sync::Arc::new(

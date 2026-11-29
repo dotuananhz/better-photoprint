@@ -1,4 +1,4 @@
-//! Khổ giấy, hướng giấy và thiết lập trang.
+//! Paper sizes, orientation and page setup.
 
 use crate::geometry::RectMm;
 use serde::{Deserialize, Serialize};
@@ -11,9 +11,9 @@ pub enum PaperSize {
     A5,
     A6,
     Letter,
-    /// Giấy ảnh 10 x 15 cm (4 x 6 inch).
+    /// 10 x 15 cm photo paper (4 x 6 inch).
     Photo10x15,
-    /// Giấy ảnh 13 x 18 cm (5 x 7 inch).
+    /// 13 x 18 cm photo paper (5 x 7 inch).
     Photo13x18,
 }
 
@@ -28,7 +28,7 @@ impl PaperSize {
         PaperSize::Photo13x18,
     ];
 
-    /// Kích thước khổ dọc (rộng, cao) theo mm.
+    /// Portrait size (width, height) in mm.
     pub fn size_mm(self) -> (f32, f32) {
         match self {
             PaperSize::A3 => (297.0, 420.0),
@@ -53,13 +53,13 @@ impl PaperSize {
         }
     }
 
-    /// Nhãn đầy đủ cho menu, ví dụ "A4 · 210 × 297 mm".
+    /// Full label for menus, e.g. "A4 · 210 × 297 mm".
     pub fn label(self) -> String {
         let (w, h) = self.size_mm();
         format!("{} · {} × {} mm", self.name(), fmt_mm(w), fmt_mm(h))
     }
 
-    /// Mã `DMPAPER_*` của Windows, nếu có mã chuẩn.
+    /// Windows `DMPAPER_*` code, if there is a standard one.
     pub fn dm_paper(self) -> Option<i16> {
         match self {
             PaperSize::Letter => Some(1),
@@ -72,7 +72,7 @@ impl PaperSize {
     }
 }
 
-/// Hiển thị số mm gọn: 210 thay vì 210.0, 215.9 giữ nguyên.
+/// Compact mm display: 210 instead of 210.0, 215.9 stays as is.
 pub fn fmt_mm(v: f32) -> String {
     if (v - v.round()).abs() < 0.05 {
         format!("{}", v.round() as i32)
@@ -92,9 +92,9 @@ pub enum Orientation {
 pub struct PageSetup {
     pub paper: PaperSize,
     pub orientation: Orientation,
-    /// Lề quanh vùng xếp ảnh, mm.
+    /// Margin around the photo area, mm.
     pub margin_mm: f32,
-    /// Khoảng cách giữa các ô, mm.
+    /// Spacing between cells, mm.
     pub gap_mm: f32,
 }
 
@@ -110,7 +110,7 @@ impl Default for PageSetup {
 }
 
 impl PageSetup {
-    /// Kích thước trang theo hướng đã chọn (rộng, cao), mm.
+    /// Page size in the chosen orientation (width, height), mm.
     pub fn page_size_mm(&self) -> (f32, f32) {
         let (w, h) = self.paper.size_mm();
         match self.orientation {
@@ -124,7 +124,7 @@ impl PageSetup {
         RectMm::new(0.0, 0.0, w, h)
     }
 
-    /// Vùng xếp ảnh: trang trừ lề.
+    /// Photo area: the page minus the margins.
     pub fn content_rect(&self) -> RectMm {
         self.page_rect().shrink(self.margin_mm.max(0.0))
     }

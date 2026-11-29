@@ -1,5 +1,5 @@
-//! Chạy các việc liên quan máy in trên thread nền: lấy danh sách máy in,
-//! đo vùng in được, và in.
+//! Runs printer work on a background thread: listing printers,
+//! measuring the printable area, and printing.
 
 use bpp_core::{Document, PhotoId};
 use bpp_print_win::{Capabilities, PageMetrics, PrintError, PrintItem, PrintPage, PrintSettings, PrinterInfo};
@@ -16,7 +16,7 @@ pub enum PrintMsg {
     Done(Result<usize, PrintError>),
 }
 
-/// Thiết lập mà vùng in được phụ thuộc vào.
+/// The settings the printable area depends on.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MetricsKey {
     pub printer: String,
@@ -96,12 +96,12 @@ impl PrintWorker {
     }
 }
 
-/// Dựng các trang cần in (`page_list`, chỉ số từ 0): mỗi ô có ảnh thành một
-/// `PrintItem` tự đọc và dựng ảnh khi được gọi.
-/// `grayscale`: chuyển ảnh sang đen trắng trước khi gửi máy in (không phải
-/// driver nào cũng tôn trọng thiết lập đen trắng trong DEVMODE).
+/// Build the pages to print (`page_list`, 0-based): each cell with a photo becomes a
+/// `PrintItem` that loads and renders its photo when called.
+/// `grayscale`: convert to black and white before sending to the printer (not
+/// every driver honors the monochrome setting in DEVMODE).
 pub fn build_pages(doc: &Document, page_list: &[usize], grayscale: bool) -> Vec<PrintPage> {
-    // Ảnh dùng ở nhiều ô chỉ đọc một lần cho mỗi lần in.
+    // A photo used in several cells is loaded only once per print job.
     let cache: Arc<Mutex<HashMap<PhotoId, Arc<bpp_imaging::image::DynamicImage>>>> = Arc::default();
     let mut pages = Vec::new();
     for &page in page_list.iter().filter(|&&p| p < doc.pages.len()) {
@@ -122,7 +122,7 @@ pub fn build_pages(doc: &Document, page_list: &[usize], grayscale: bool) -> Vec<
                         if let Some(img) = c.get(&id) {
                             img.clone()
                         } else {
-                            // Chỉ giữ một ảnh gốc trong bộ nhớ tại một thời điểm.
+                            // Keep only one original photo in memory at a time.
                             c.clear();
                             let img = Arc::new(bpp_imaging::load_oriented(&path).ok()?);
                             c.insert(id, img.clone());
@@ -142,7 +142,7 @@ pub fn build_pages(doc: &Document, page_list: &[usize], grayscale: bool) -> Vec<
     pages
 }
 
-/// Đổi ảnh RGB sang đen trắng tại chỗ (độ sáng theo Rec. 709).
+/// Convert an RGB image to grayscale in place (Rec. 709 luminance).
 fn to_grayscale(img: &mut bpp_imaging::image::RgbImage) {
     for px in img.pixels_mut() {
         let [r, g, b] = px.0;
@@ -151,8 +151,8 @@ fn to_grayscale(img: &mut bpp_imaging::image::RgbImage) {
     }
 }
 
-/// Đọc chuỗi chọn trang kiểu "1-3, 5" (đánh số từ 1) thành chỉ số trang từ 0,
-/// đã sắp xếp, không trùng. Trang ngoài `1..=total` bị bỏ qua.
+/// Parse a page range like "1-3, 5" (1-based) into 0-based page indices,
+/// sorted and without duplicates. Pages outside `1..=total` are ignored.
 pub fn parse_page_range(text: &str, total: usize) -> Result<Vec<usize>, String> {
     let mut out = Vec::new();
     for part in text.split([',', ';']).map(str::trim).filter(|p| !p.is_empty()) {

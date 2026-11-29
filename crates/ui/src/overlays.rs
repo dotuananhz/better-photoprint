@@ -1,4 +1,4 @@
-//! Những thứ nổi lên trên: bảng chọn (Select), popover và hộp thoại.
+//! Things that float on top: dropdown (Select), popover and dialog.
 
 use crate::controls::{card_header, popup_frame};
 use crate::icons::{paint_icon, CHECK, CHEVRON_DOWN, X};
@@ -7,7 +7,7 @@ use egui::{pos2, vec2, CornerRadius, FontId, Id, Rect, Response, Sense, Stroke, 
 
 // ---- Select -------------------------------------------------------------------
 
-/// Ô chọn một mục trong danh sách; bấm để mở danh sách.
+/// Picks one item from a list; click to open the list.
 pub struct Select<'a> {
     id_salt: &'a str,
     selected: &'a mut usize,
@@ -51,7 +51,7 @@ impl Widget for Select<'_> {
 
         let mut chosen = None;
         let current = *self.selected;
-        // Bảng chọn rộng đủ cho mục dài nhất (chữ + chỗ cho dấu tích), không nhỏ hơn nút.
+        // The dropdown is wide enough for the longest item (text + room for the check), never narrower than the button.
         let longest = ui.fonts_mut(|f| {
             self.options
                 .iter()
@@ -85,7 +85,7 @@ impl Widget for Select<'_> {
     }
 }
 
-/// Một dòng trong danh sách chọn, có dấu tích ở mục đang chọn.
+/// One row of the dropdown, with a check mark on the selected item.
 fn option_row(ui: &mut Ui, text: &str, selected: bool) -> Response {
     let p = palette(ui.ctx());
     let w = ui.available_width();
@@ -104,7 +104,7 @@ fn option_row(ui: &mut Ui, text: &str, selected: bool) -> Response {
 
 // ---- Popover ------------------------------------------------------------------
 
-/// Bảng nổi gắn với một nút: bấm nút để mở/đóng, bấm ra ngoài để đóng.
+/// Floating panel attached to a button: click the button to toggle, click outside to close.
 pub struct Popover<'a> {
     anchor: &'a Response,
     width: f32,
@@ -133,15 +133,15 @@ impl<'a> Popover<'a> {
     }
 }
 
-/// Tiêu đề và mô tả ở đầu popover.
+/// Title and description at the top of a popover.
 pub fn popover_header(ui: &mut Ui, title: &str, description: &str) {
     card_header(ui, title, description);
 }
 
 // ---- Dialog -------------------------------------------------------------------
 
-/// Hộp thoại giữa màn hình, nền phía sau tối đi. Đóng bằng nút X, phím Esc
-/// hoặc bấm ra ngoài; khi đó `open` thành `false`.
+/// Centered dialog with a dimmed backdrop. Closed with the X button, Esc,
+/// or a click outside; `open` then becomes `false`.
 pub struct Dialog<'a> {
     id: Id,
     title: &'a str,
@@ -204,12 +204,12 @@ impl<'a> Dialog<'a> {
     }
 }
 
-/// Hàng nút ở cuối hộp thoại, canh phải. Nút được xếp từ phải sang trái:
-/// thêm nút chính trước, rồi đến Huỷ.
+/// Row of buttons at the bottom of a dialog, right-aligned. Buttons are laid out
+/// right to left: add the primary button first, then Cancel.
 pub fn dialog_footer(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
     ui.add_space(16.0);
-    // Chỉ cao đúng một hàng nút. `with_layout` sẽ chiếm hết chiều cao còn lại
-    // của hộp thoại (nhớ từ khung trước) và đặt nút ở giữa, tạo khoảng trống thừa.
+    // Exactly one row of buttons tall. `with_layout` would take all the remaining height
+    // of the dialog (remembered from the previous frame) and center the buttons, leaving a gap.
     ui.allocate_ui_with_layout(
         vec2(ui.available_width(), 36.0),
         egui::Layout::right_to_left(egui::Align::Center),

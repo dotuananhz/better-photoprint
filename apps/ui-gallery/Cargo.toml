@@ -1,6 +1,6 @@
 [package]
 name = "ui-gallery"
-description = "Trưng bày mọi component của bpp-ui ở các trạng thái, để thử từng widget riêng"
+description = "Showcase of every bpp-ui component in its states, for trying widgets one at a time"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

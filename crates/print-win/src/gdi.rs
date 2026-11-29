@@ -1,7 +1,7 @@
-//! In bằng Win32 GDI.
+//! Printing with Win32 GDI.
 //!
-//! Luồng: DEVMODE (DocumentPropertiesW) -> CreateDCW -> GetDeviceCaps ->
-//! StartDocW -> mỗi trang StartPage, StretchDIBits từng ảnh, EndPage -> EndDoc.
+//! Flow: DEVMODE (DocumentPropertiesW) -> CreateDCW -> GetDeviceCaps ->
+//! StartDocW -> per page StartPage, StretchDIBits per photo, EndPage -> EndDoc.
 
 use crate::{
     mm_to_device, render_pixels, Capabilities, PageMetrics, PrintError, PrintPage, PrintSettings,
@@ -30,20 +30,20 @@ fn win_err(what: &str) -> PrintError {
     PrintError::Win32(format!("{what}: {}", windows::core::Error::from_thread()))
 }
 
-// ---- máy in ---------------------------------------------------------------
+// ---- printers ---------------------------------------------------------------
 
 pub fn list_printers() -> Result<Vec<PrinterInfo>, PrintError> {
     let flags = PRINTER_ENUM_LOCAL | PRINTER_ENUM_CONNECTIONS;
     let mut needed = 0u32;
     let mut count = 0u32;
     unsafe {
-        // Lần đầu chỉ để biết cần bao nhiêu byte; lỗi "buffer nhỏ" là bình thường.
+        // The first call only asks for the size; a "buffer too small" error is expected.
         let _ = EnumPrintersW(flags, PCWSTR::null(), 4, None, &mut needed, &mut count);
     }
     if needed == 0 {
         return Ok(Vec::new());
     }
-    // Vec<u64> để bộ đệm luôn căn hàng đủ cho PRINTER_INFO_4W.
+    // Vec<u64> so the buffer is always aligned enough for PRINTER_INFO_4W.
     let mut buf = vec![0u64; (needed as usize).div_ceil(8)];
     let bytes = unsafe { std::slice::from_raw_parts_mut(buf.as_mut_ptr() as *mut u8, buf.len() * 8) };
     unsafe { EnumPrintersW(flags, PCWSTR::null(), 4, Some(bytes), &mut needed, &mut count) }
@@ -81,7 +81,7 @@ pub fn capabilities(printer: &str) -> Capabilities {
 
 // ---- DEVMODE --------------------------------------------------------------
 
-/// Bộ đệm DEVMODE căn hàng 4 byte (DEVMODEW + phần dữ liệu riêng của driver).
+/// 4-byte aligned DEVMODE buffer (DEVMODEW + the driver's private data).
 struct DevMode {
     buf: Vec<u32>,
 }
@@ -121,7 +121,7 @@ impl DevMode {
     }
 }
 
-/// Mở máy in, đóng lại khi ra khỏi phạm vi.
+/// An open printer, closed when dropped.
 struct Printer {
     handle: PRINTER_HANDLE,
     name: Vec<u16>,
@@ -148,7 +148,7 @@ impl Printer {
         Ok(n as usize)
     }
 
-    /// DEVMODE mặc định của máy in, hoặc `input` đã được driver kiểm tra lại.
+    /// The printer's default DEVMODE, or `input` validated again by the driver.
     fn devmode(&self, input: Option<&DevMode>, hwnd: Option<HWND>, prompt: bool) -> Result<Option<DevMode>, PrintError> {
         let mut out = DevMode::with_len(self.devmode_len()?);
         let mut mode = DM_OUT_BUFFER.0;
@@ -178,8 +178,8 @@ impl Drop for Printer {
     }
 }
 
-/// DEVMODE hoàn chỉnh cho `s`: bắt đầu từ thiết lập driver (nếu có), ghi đè
-/// các trường app quản lý, rồi cho driver kiểm tra lại.
+/// Complete DEVMODE for `s`: start from the driver settings (if any), overwrite
+/// the fields the app manages, then let the driver validate it.
 fn build_devmode(p: &Printer, s: &PrintSettings) -> Result<DevMode, PrintError> {
     let base = match &s.driver_devmode {
         Some(bytes) => p.devmode(Some(&DevMode::from_bytes(bytes)), None, false)?,
@@ -205,7 +205,7 @@ fn build_devmode(p: &Printer, s: &PrintSettings) -> Result<DevMode, PrintError> 
                         fields = DEVMODE_FIELD_FLAGS(fields.0 & !(DM_PAPERLENGTH.0 | DM_PAPERWIDTH.0));
                     }
                     None => {
-                        // Khổ không có mã chuẩn: khai báo kích thước, đơn vị 0.1 mm.
+                        // Size without a standard code: give the dimensions, in units of 0.1 mm.
                         let (w, h) = s.paper.size_mm();
                         f.dmPaperSize = DMPAPER_USER as i16;
                         f.dmPaperWidth = (w * 10.0).round() as i16;
@@ -239,8 +239,8 @@ pub fn edit_driver_settings(hwnd: isize, s: &mut PrintSettings) -> Result<bool, 
         return Ok(false);
     };
     s.driver_devmode = Some(edited.to_bytes());
-    // Nếu người dùng chọn một khổ của driver (ví dụ "A4 không viền") có cùng
-    // kích thước với khổ của app thì giữ nguyên mã khổ đó.
+    // If the user picked a driver paper size (e.g. "A4 borderless") with the same
+    // dimensions as the app's paper size, keep that driver code.
     s.keep_driver_paper = false;
     if let Ok(m) = page_metrics_raw(&p, &edited) {
         let setup = PageSetup { paper: s.paper, orientation: s.orientation, ..Default::default() };
@@ -250,7 +250,7 @@ pub fn edit_driver_settings(hwnd: isize, s: &mut PrintSettings) -> Result<bool, 
     Ok(true)
 }
 
-// ---- hình học trang ---------------------------------------------------------
+// ---- page geometry ---------------------------------------------------------
 
 struct Dc(HDC);
 
@@ -405,7 +405,7 @@ fn draw_item(hdc: HDC, m: &RawMetrics, item: &crate::PrintItem) -> Result<(), Pr
         return Ok(());
     };
     let (w, h) = (rgb.width(), rgb.height());
-    // DIB 24-bit: thứ tự BGR, mỗi dòng đệm cho đủ bội số 4 byte.
+    // 24-bit DIB: BGR order, each row padded to a multiple of 4 bytes.
     let stride = (w as usize * 3).div_ceil(4) * 4;
     let mut bits = vec![0u8; stride * h as usize];
     for (y, row) in rgb.rows().enumerate() {
@@ -420,7 +420,7 @@ fn draw_item(hdc: HDC, m: &RawMetrics, item: &crate::PrintItem) -> Result<(), Pr
         bmiHeader: BITMAPINFOHEADER {
             biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
             biWidth: w as i32,
-            biHeight: -(h as i32), // âm = dòng đầu tiên ở trên cùng
+            biHeight: -(h as i32), // negative = first row at the top
             biPlanes: 1,
             biBitCount: 24,
             biCompression: BI_RGB.0,

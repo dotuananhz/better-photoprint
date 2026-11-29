@@ -1,6 +1,6 @@
 [package]
 name = "better-photoprint"
-description = "Better PhotoPrint: xếp nhiều ảnh lên một tờ giấy và in đúng kích thước"
+description = "Better PhotoPrint: lay out several photos on one sheet and print them at their true size"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

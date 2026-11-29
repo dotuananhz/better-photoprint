@@ -1,4 +1,4 @@
-//! Đọc ảnh và tạo thumbnail trên thread nền.
+//! Loads photos and makes thumbnails on background threads.
 
 use bpp_core::PhotoId;
 use std::path::PathBuf;
@@ -9,14 +9,14 @@ pub const THUMB_SIDE: u32 = 512;
 pub enum Loaded {
     Ok { id: PhotoId, width: u32, height: u32, thumb: egui::ColorImage },
     Failed { id: PhotoId, error: String },
-    /// Bản nét hơn để vẽ trên trang (cạnh dài `side` px), chỉ đọc cho ảnh đang hiện.
+    /// Sharper copy for drawing on the page (long side `side` px), only loaded for visible photos.
     Preview { id: PhotoId, side: u32, image: egui::ColorImage },
 }
 
 pub struct Loader {
     tx: Sender<Loaded>,
     rx: Receiver<Loaded>,
-    /// Pool riêng, chừa một nhân CPU cho giao diện khi đọc nhiều ảnh lớn cùng lúc.
+    /// Dedicated pool that leaves one CPU core for the UI while loading many large photos.
     pool: rayon::ThreadPool,
 }
 
@@ -49,7 +49,7 @@ impl Loader {
         });
     }
 
-    /// Đọc lại ảnh ở cạnh dài `side` px để preview trên trang không bị mờ.
+    /// Reload the photo with a long side of `side` px so the page preview is not blurry.
     pub fn request_preview(&self, ctx: &egui::Context, id: PhotoId, path: PathBuf, side: u32) {
         let tx = self.tx.clone();
         let ctx = ctx.clone();
@@ -72,7 +72,7 @@ impl Loader {
     }
 }
 
-/// Gom file ảnh từ danh sách đường dẫn (file hoặc thư mục, đi sâu 1 cấp).
+/// Collect image files from a list of paths (files or folders, one level deep).
 pub fn collect_images(paths: &[PathBuf]) -> Vec<PathBuf> {
     let mut out = Vec::new();
     for p in paths {

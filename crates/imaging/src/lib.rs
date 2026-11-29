@@ -1,5 +1,5 @@
-//! Xử lý ảnh: đọc file, xoay theo EXIF, thu nhỏ, cắt và dựng bitmap đúng
-//! số pixel của máy in.
+//! Image processing: reading files, EXIF rotation, downscaling, cropping and rendering
+//! bitmaps at the printer's exact pixel size.
 
 use bpp_core::{Rotation, UvRect};
 use image::imageops::FilterType;
@@ -8,7 +8,7 @@ use std::path::Path;
 
 pub use image;
 
-/// Các đuôi file ảnh app nhận.
+/// File extensions the app accepts.
 pub const EXTENSIONS: [&str; 9] = ["jpg", "jpeg", "png", "webp", "bmp", "tif", "tiff", "gif", "jfif"];
 
 pub fn is_supported(path: &Path) -> bool {
@@ -40,7 +40,7 @@ impl From<std::io::Error> for ImagingError {
     }
 }
 
-/// Đọc ảnh và xoay theo thẻ EXIF Orientation (ảnh điện thoại).
+/// Read a photo and apply its EXIF Orientation tag (phone photos).
 pub fn load_oriented(path: &Path) -> Result<DynamicImage, ImagingError> {
     let reader = ImageReader::open(path)?.with_guessed_format()?;
     let mut decoder = reader.into_decoder()?;
@@ -50,7 +50,7 @@ pub fn load_oriented(path: &Path) -> Result<DynamicImage, ImagingError> {
     Ok(img)
 }
 
-/// Thumbnail RGBA có cạnh dài tối đa `max_side` pixel.
+/// RGBA thumbnail with a long side of at most `max_side` pixels.
 pub fn thumbnail(img: &DynamicImage, max_side: u32) -> RgbaImage {
     let (w, h) = (img.width(), img.height());
     if w.max(h) <= max_side {
@@ -59,7 +59,7 @@ pub fn thumbnail(img: &DynamicImage, max_side: u32) -> RgbaImage {
     img.resize(max_side, max_side, FilterType::Triangle).to_rgba8()
 }
 
-/// Ảnh đã đọc kèm kích thước gốc (sau EXIF) và thumbnail.
+/// A loaded photo with its original size (after EXIF) and a thumbnail.
 pub struct LoadedPhoto {
     pub width: u32,
     pub height: u32,
@@ -71,8 +71,8 @@ pub fn load_with_thumbnail(path: &Path, max_side: u32) -> Result<LoadedPhoto, Im
     Ok(LoadedPhoto { width: img.width(), height: img.height(), thumb: thumbnail(&img, max_side) })
 }
 
-/// Dựng bitmap RGB đúng `out_w` x `out_h` pixel cho một ô:
-/// xoay `rotation`, cắt vùng `src` (toạ độ ảnh đã xoay), rồi co giãn.
+/// Render an RGB bitmap of exactly `out_w` x `out_h` pixels for one cell:
+/// rotate by `rotation`, crop region `src` (rotated photo coordinates), then resize.
 pub fn render_region(img: &DynamicImage, rotation: Rotation, src: UvRect, out_w: u32, out_h: u32) -> RgbImage {
     let rotated = match rotation.quarter_turns() {
         0 => None,
@@ -89,7 +89,7 @@ pub fn render_region(img: &DynamicImage, rotation: Rotation, src: UvRect, out_w:
     let cropped = img.crop_imm(x0, y0, x1 - x0, y1 - y0);
     let out_w = out_w.max(1);
     let out_h = out_h.max(1);
-    // Lanczos3 cho ảnh in nét; CatmullRom nhanh hơn khi phải phóng to nhiều.
+    // Lanczos3 for sharp prints; CatmullRom is faster when upscaling a lot.
     let filter = if cropped.width() >= out_w { FilterType::Lanczos3 } else { FilterType::CatmullRom };
     cropped.resize_exact(out_w, out_h, filter).to_rgb8()
 }
@@ -101,13 +101,13 @@ mod tests {
 
     #[test]
     fn region_rotates_then_crops() {
-        // Ảnh 4x2: nửa trái đỏ, nửa phải xanh.
+        // 4x2 image: left half red, right half blue.
         let mut src = RgbImage::new(4, 2);
         for (x, _, p) in src.enumerate_pixels_mut() {
             *p = if x < 2 { Rgb([255, 0, 0]) } else { Rgb([0, 0, 255]) };
         }
         let img = DynamicImage::ImageRgb8(src);
-        // Xoay 90° cw: nửa trái (đỏ) lên trên.
+        // Rotate 90° cw: the left half (red) ends up on top.
         let out = render_region(&img, Rotation(1), UvRect { u0: 0.0, v0: 0.0, u1: 1.0, v1: 0.5 }, 2, 2);
         assert_eq!(out.get_pixel(0, 0), &Rgb([255, 0, 0]));
         assert_eq!(out.get_pixel(1, 1), &Rgb([255, 0, 0]));

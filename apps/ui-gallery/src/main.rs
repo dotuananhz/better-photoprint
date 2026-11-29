@@ -1,5 +1,5 @@
-//! Trưng bày các component của bpp-ui. Chạy: `cargo run -p ui-gallery`.
-//! Dùng để thử từng widget khi thay dần shadcn-egui bằng component tự làm.
+//! Showcase of the bpp-ui components. Run: `cargo run -p ui-gallery`.
+//! Used to try each widget while replacing shadcn-egui with our own components.
 
 use bpp_ui::widgets::{button, dashed_rect, drop_hint, icon_button, layout_thumbnail, muted_text, paint_photo_tile};
 use bpp_ui::{card_header, icons, theme, Badge, BadgeVariant, Button, ButtonVariant, Card, Select, Separator, Switch, Tabs};
@@ -94,7 +94,7 @@ fn section(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui)) {
     add(ui);
 }
 
-/// Vài bố cục minh hoạ (toạ độ 0..1), không phụ thuộc bpp-core.
+/// A few sample layouts (0..1 coordinates), independent of bpp-core.
 fn bpp_core_presets() -> Vec<(&'static str, Vec<Rect>)> {
     let r = |x0: f32, y0: f32, x1: f32, y1: f32| Rect::from_min_max(pos2(x0, y0), pos2(x1, y1));
     vec![

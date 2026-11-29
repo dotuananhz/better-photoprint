@@ -1,41 +1,47 @@
-//! Màu và kích thước của bộ UI (token), và cách áp chúng vào egui.
+//! The UI kit's colors and sizes (tokens), and how they are applied to egui.
 //!
-//! Mọi component đọc màu từ [`palette`], không tự đặt màu riêng, để đổi giao
-//! diện chỉ cần đổi bảng màu ở đây.
+//! Every component takes its colors from [`palette`], never its own, so changing
+//! the look only means changing the palette here.
 
 use egui::{Color32, CornerRadius, Stroke};
 
-/// Bảng màu của một giao diện (sáng hoặc tối).
+/// The colors of one theme (light or dark).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palette {
-    /// Nền cửa sổ, panel.
+    /// Window and panel background.
     pub background: Color32,
-    /// Chữ chính.
+    /// Main text.
     pub foreground: Color32,
-    /// Nền phụ (vùng làm việc, nền thanh tab, ô nhập).
+    /// Secondary background (work area, tab bar, inputs).
     pub muted: Color32,
-    /// Chữ phụ, nhãn.
+    /// Secondary text, labels.
     pub muted_foreground: Color32,
-    /// Nền khi rê chuột lên mục.
+    /// Background of a hovered item.
     pub accent: Color32,
     pub accent_foreground: Color32,
-    /// Nút phụ.
+    /// Secondary button.
     pub secondary: Color32,
     pub secondary_foreground: Color32,
-    /// Nút chính.
+    /// Primary button.
     pub primary: Color32,
     pub primary_foreground: Color32,
-    /// Hành động nguy hiểm (xoá).
+    /// Dangerous action (delete).
     pub destructive: Color32,
-    /// Viền.
+    /// Border.
     pub border: Color32,
-    /// Viền ô nhập.
+    /// Input border.
     pub input: Color32,
-    /// Vòng focus, viền nổi bật.
+    /// Focus ring, highlighted border.
     pub ring: Color32,
-    /// Nền popup, hộp thoại.
+    /// Popup and dialog background.
     pub popover: Color32,
     pub card: Color32,
+    /// Background of the app logo tile (the icon on it is white).
+    pub brand: Color32,
+    /// Warning box: background, border and text.
+    pub warning_bg: Color32,
+    pub warning_border: Color32,
+    pub warning_fg: Color32,
 }
 
 const fn rgb(r: u8, g: u8, b: u8) -> Color32 {
@@ -60,6 +66,10 @@ impl Palette {
         ring: rgb(113, 113, 122),
         popover: rgb(255, 255, 255),
         card: rgb(255, 255, 255),
+        brand: rgb(24, 24, 27),
+        warning_bg: rgb(255, 251, 235),
+        warning_border: rgb(253, 230, 138),
+        warning_fg: rgb(146, 64, 14),
     };
 
     pub const DARK: Palette = Palette {
@@ -79,17 +89,21 @@ impl Palette {
         ring: rgb(161, 161, 170),
         popover: rgb(28, 28, 31),
         card: rgb(28, 28, 31),
+        brand: rgb(63, 63, 70),
+        warning_bg: rgb(48, 36, 14),
+        warning_border: rgb(120, 85, 20),
+        warning_fg: rgb(252, 211, 77),
     };
 }
 
-/// Bán kính bo góc chuẩn (nút, ô nhập, thẻ ảnh).
+/// Standard corner radius (buttons, inputs, photo cards).
 pub const RADIUS: u8 = 8;
-/// Bán kính của hộp thoại, popup.
+/// Corner radius of dialogs and popups.
 pub const RADIUS_LG: u8 = 12;
-/// Chiều cao chuẩn của nút và ô chọn.
+/// Standard height of buttons and pickers.
 pub const CONTROL_HEIGHT: f32 = 34.0;
 
-/// Bảng màu đang dùng (theo chế độ sáng/tối hiện tại của egui).
+/// The palette in use (following egui's current light/dark mode).
 pub fn palette(ctx: &egui::Context) -> Palette {
     if ctx.theme() == egui::Theme::Dark {
         Palette::DARK
@@ -98,12 +112,12 @@ pub fn palette(ctx: &egui::Context) -> Palette {
     }
 }
 
-/// Bán kính bo góc chuẩn.
+/// Standard corner radius.
 pub fn radius(_ctx: &egui::Context) -> f32 {
     RADIUS as f32
 }
 
-/// Cài font và giao diện cho app. Gọi một lần khi khởi động.
+/// Install the app's fonts and style. Call once at startup.
 pub fn install(ctx: &egui::Context) {
     crate::fonts::install(ctx);
     ctx.set_style_of(egui::Theme::Light, style(Palette::LIGHT, false));

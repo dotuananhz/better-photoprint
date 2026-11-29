@@ -1,5 +1,5 @@
-//! Máy in giả lập cho máy không chạy Windows: ghi mỗi trang thành PNG ở
-//! 150 DPI trong thư mục tạm, để kiểm tra bố cục khi phát triển.
+//! Simulated printer for non-Windows machines: writes each page as a PNG at
+//! 150 DPI in the temp folder, to check layouts during development.
 
 use crate::{Capabilities, PageMetrics, PrintError, PrintPage, PrintSettings, PrinterInfo};
 use bpp_core::{PageSetup, RectMm};
@@ -53,7 +53,7 @@ pub fn print(
         on_page(i, n);
         let mut canvas = RgbImage::from_pixel(px(m.paper_w_mm) as u32, px(m.paper_h_mm) as u32, Rgb([255, 255, 255]));
         for item in page {
-            // Chỉ phần nằm trong vùng in được mới ra giấy.
+            // Only the part inside the printable area reaches the paper.
             let Some(vis) = item.dst.intersect(&m.printable) else { continue };
             let (w, h) = (px(item.dst.w) as u32, px(item.dst.h) as u32);
             if let Some(bmp) = (item.render)(w.max(1), h.max(1)) {

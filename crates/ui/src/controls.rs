@@ -1,11 +1,11 @@
-//! Các điều khiển nhỏ: công tắc, thanh trượt, đường kẻ, nhãn (badge), tooltip, card.
+//! Small controls: switch, slider, separator, badge, tooltip, card.
 
 use crate::theme::{palette, RADIUS, RADIUS_LG};
 use egui::{pos2, vec2, Color32, CornerRadius, FontId, Rect, Response, Sense, Stroke, StrokeKind, Ui, Widget};
 
 // ---- Switch -------------------------------------------------------------------
 
-/// Công tắc bật/tắt.
+/// On/off switch.
 pub struct Switch<'a> {
     on: &'a mut bool,
 }
@@ -45,7 +45,7 @@ impl Widget for Switch<'_> {
 
 // ---- Slider -------------------------------------------------------------------
 
-/// Thanh trượt chọn số trong khoảng `range`, chiếm hết chiều rộng còn lại.
+/// Slider picking a number in `range`, taking the remaining width.
 pub struct Slider<'a> {
     value: &'a mut f32,
     range: std::ops::RangeInclusive<f32>,
@@ -90,7 +90,7 @@ impl Widget for Slider<'_> {
 
 // ---- Separator ----------------------------------------------------------------
 
-/// Đường kẻ mảnh, ngang (mặc định) hoặc dọc.
+/// Thin line, horizontal (default) or vertical.
 #[derive(Default)]
 pub struct Separator {
     vertical: bool,
@@ -132,7 +132,7 @@ pub enum BadgeVariant {
     Destructive,
 }
 
-/// Nhãn nhỏ bo tròn (số lượng, trạng thái).
+/// Small rounded label (counts, status).
 pub struct Badge {
     text: String,
     variant: BadgeVariant,
@@ -166,14 +166,14 @@ impl Widget for Badge {
 
 // ---- Tooltip ------------------------------------------------------------------
 
-/// Gắn chú thích hiện khi rê chuột.
+/// Attach a hover tooltip.
 pub fn tooltip(resp: Response, text: &str) -> Response {
     resp.on_hover_text(text)
 }
 
 // ---- Card ---------------------------------------------------------------------
 
-/// Khung nội dung có viền và bo góc.
+/// Content frame with a border and rounded corners.
 #[derive(Default)]
 pub struct Card;
 
@@ -192,7 +192,7 @@ impl Card {
     }
 }
 
-/// Tiêu đề và mô tả ở đầu card, popup hoặc hộp thoại.
+/// Title and description at the top of a card, popup or dialog.
 pub fn card_header(ui: &mut Ui, title: &str, description: &str) {
     let p = palette(ui.ctx());
     ui.label(egui::RichText::new(title).size(15.0).strong().color(p.foreground));
@@ -201,7 +201,7 @@ pub fn card_header(ui: &mut Ui, title: &str, description: &str) {
     }
 }
 
-/// Khung nền cho popup (bảng chọn, popover).
+/// Background frame for popups (dropdowns, popovers).
 pub(crate) fn popup_frame(ctx: &egui::Context) -> egui::Frame {
     let p = palette(ctx);
     egui::Frame::new()
@@ -220,7 +220,7 @@ pub(crate) fn focus_ring(ui: &Ui, rect: Rect) {
 
 // ---- TextInput ------------------------------------------------------------------
 
-/// Ô nhập một dòng, cao bằng các control khác, chữ căn giữa theo chiều dọc.
+/// Single-line text input, as tall as the other controls, text vertically centered.
 pub struct TextInput<'a> {
     text: &'a mut String,
     hint: Option<&'a str>,
@@ -245,7 +245,7 @@ impl Widget for TextInput<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let font = egui::FontId::proportional(14.0);
         let row_h = ui.fonts_mut(|f| f.row_height(&font));
-        // Lề trên/dưới chia đều phần còn lại để dòng chữ nằm giữa ô.
+        // Split the remaining height evenly above and below so the text is centered.
         let pad_y = ((crate::theme::CONTROL_HEIGHT - row_h) / 2.0).max(0.0);
         let mut edit = egui::TextEdit::singleline(self.text)
             .font(font)

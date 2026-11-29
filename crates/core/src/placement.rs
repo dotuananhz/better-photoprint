@@ -1,16 +1,16 @@
-//! Đặt một ảnh vào một ô: xoay, Fit / Fill / Kéo giãn, dịch và phóng to.
+//! Placing a photo in a cell: rotation, Fit / Fill / Stretch, pan and zoom.
 
 use crate::geometry::{RectMm, UvRect};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum FitMode {
-    /// Vừa khít trong ô, giữ tỉ lệ, có thể có khoảng trắng.
+    /// Fit inside the cell, keeping the aspect ratio; may leave blank space.
     Fit,
-    /// Lấp đầy ô, giữ tỉ lệ, cắt bớt phần thừa.
+    /// Fill the cell, keeping the aspect ratio; the excess is cropped.
     #[default]
     Fill,
-    /// Kéo giãn cho đầy ô, không giữ tỉ lệ.
+    /// Stretch to fill the cell, ignoring the aspect ratio.
     Stretch,
 }
 
@@ -26,7 +26,7 @@ impl FitMode {
     }
 }
 
-/// Số lần xoay 90° theo chiều kim đồng hồ (0..=3).
+/// Number of 90° clockwise rotations (0..=3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Rotation(pub u8);
 
@@ -43,12 +43,12 @@ impl Rotation {
         Rotation((self.0 + 3) % 4)
     }
 
-    /// Xoay 90° hoặc 270° thì đổi chiều rộng và cao.
+    /// 90° or 270° rotations swap width and height.
     pub fn swaps_sides(self) -> bool {
         self.quarter_turns() % 2 == 1
     }
 
-    /// Kích thước ảnh sau khi xoay.
+    /// Photo size after rotation.
     pub fn rotated_size(self, w: u32, h: u32) -> (u32, u32) {
         if self.swaps_sides() {
             (h, w)
@@ -57,7 +57,7 @@ impl Rotation {
         }
     }
 
-    /// Đổi một điểm (u, v) của ảnh đã xoay về toạ độ chuẩn hoá của ảnh gốc.
+    /// Map a point (u, v) of the rotated photo back to normalized coordinates of the original.
     pub fn to_source_uv(self, u: f32, v: f32) -> (f32, f32) {
         match self.quarter_turns() {
             0 => (u, v),
@@ -68,19 +68,19 @@ impl Rotation {
     }
 }
 
-/// Kết quả đặt ảnh: vẽ vùng `src` của ảnh (đã xoay) vào `dst` trên trang.
+/// Placement result: draw region `src` of the (rotated) photo into `dst` on the page.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Placement {
-    /// Vị trí trên trang, mm.
+    /// Position on the page, mm.
     pub dst: RectMm,
-    /// Vùng lấy từ ảnh đã xoay, toạ độ 0..1.
+    /// Region of the rotated photo, 0..1 coordinates.
     pub src: UvRect,
 }
 
-/// Tính cách đặt ảnh `img_w` x `img_h` (pixel, đã xoay theo EXIF) vào `cell`.
+/// Place an `img_w` x `img_h` photo (pixels, already EXIF-rotated) into `cell`.
 ///
-/// `pan` từ -1 đến 1 trên mỗi trục chọn phần nào của ảnh hiện ra khi bị cắt
-/// (0 = giữa). `zoom` >= 1 phóng to thêm ở chế độ Fill.
+/// `pan`, from -1 to 1 on each axis, picks which part shows when cropped
+/// (0 = center). `zoom` >= 1 zooms in further in Fill mode.
 pub fn place(
     cell: RectMm,
     img_w: u32,
@@ -101,8 +101,8 @@ pub fn place(
             Placement { dst, src: UvRect::FULL }
         }
         FitMode::Fill => {
-            // zoom = 1: ảnh vừa phủ kín ô. zoom > 1: phóng to; zoom < 1: thu nhỏ,
-            // ảnh nhỏ hơn ô theo chiều nào thì nằm giữa ô theo chiều đó.
+            // zoom = 1: the photo just covers the cell. zoom > 1: zoom in; zoom < 1: zoom out,
+            // and along any axis where the photo is smaller than the cell it is centered.
             let s = (cell.w / iw).max(cell.h / ih) * zoom.clamp(MIN_ZOOM, MAX_ZOOM);
             let (x, w, u0, u1) = fill_axis(cell.x, cell.w, iw * s, pan[0]);
             let (y, h, v0, v1) = fill_axis(cell.y, cell.h, ih * s, pan[1]);
@@ -111,16 +111,16 @@ pub fn place(
     }
 }
 
-/// Giới hạn phóng/thu của chế độ Fill.
+/// Zoom limits in Fill mode.
 pub const MIN_ZOOM: f32 = 0.2;
 pub const MAX_ZOOM: f32 = 5.0;
 
-/// Một chiều của chế độ Fill: ảnh dài `size` mm đặt vào đoạn `[start, start+len]`.
-/// Trả về (vị trí, độ dài) phần in ra và khoảng toạ độ ảnh 0..1 tương ứng.
+/// One axis of Fill mode: a photo `size` mm long placed into `[start, start+len]`.
+/// Returns (position, length) of the printed part and the matching 0..1 photo range.
 ///
-/// Ảnh dài hơn ô: `pan` chọn phần ảnh hiện ra. Ảnh ngắn hơn ô (thu nhỏ dưới
-/// 100%): `pan` dời ảnh trong ô, -1 sát mép đầu, 1 sát mép cuối; phần còn lại
-/// của ô để trắng.
+/// Photo longer than the cell: `pan` picks the visible part. Photo shorter than the
+/// cell (zoomed below 100%): `pan` moves it inside the cell, -1 against the start, 1
+/// against the end; the rest of the cell stays blank.
 fn fill_axis(start: f32, len: f32, size: f32, pan: f32) -> (f32, f32, f32, f32) {
     let pan = pan.clamp(-1.0, 1.0);
     if size >= len {
@@ -132,10 +132,10 @@ fn fill_axis(start: f32, len: f32, size: f32, pan: f32) -> (f32, f32, f32, f32) 
     }
 }
 
-/// Thay đổi `pan` khi kéo ảnh trong ô một đoạn bằng `drag` (tính theo phần
-/// của kích thước ô, ví dụ 0.1 = một phần mười chiều rộng ô). Ảnh đi theo
-/// con trỏ ở cả hai trường hợp: ảnh lớn hơn ô (đổi phần được cắt) và ảnh nhỏ
-/// hơn ô (dời ảnh trong ô).
+/// Change of `pan` when the photo is dragged inside its cell by `drag` (as a fraction
+/// of the cell size, e.g. 0.1 = a tenth of the cell width). The photo follows the
+/// pointer in both cases: photo larger than the cell (changes the crop) and photo
+/// smaller than the cell (moves it within the cell).
 pub fn pan_delta(cell: RectMm, p: &Placement, drag: [f32; 2]) -> [f32; 2] {
     let axis = |drag: f32, span: f32, dst: f32, len: f32| {
         if span < 0.999 {
@@ -152,7 +152,7 @@ pub fn pan_delta(cell: RectMm, p: &Placement, drag: [f32; 2]) -> [f32; 2] {
     ]
 }
 
-/// Xoay tự động để ảnh cùng hướng với ô: ảnh ngang vào ô dọc thì xoay 90°.
+/// Automatic rotation so the photo matches the cell: landscape photo in a portrait cell is rotated 90°.
 pub fn auto_rotation(cell: RectMm, img_w: u32, img_h: u32) -> Rotation {
     let img_portrait = img_h > img_w;
     let cell_portrait = cell.is_portrait();
@@ -163,7 +163,7 @@ pub fn auto_rotation(cell: RectMm, img_w: u32, img_h: u32) -> Rotation {
     }
 }
 
-/// Độ phân giải thực (DPI) của ảnh khi in ra `placement`.
+/// Effective resolution (DPI) of the photo when printed at `placement`.
 pub fn effective_dpi(p: &Placement, img_w: u32, img_h: u32, rotation: Rotation) -> f32 {
     let (iw, ih) = rotation.rotated_size(img_w, img_h);
     let px_w = iw as f32 * p.src.width();
@@ -208,14 +208,14 @@ mod tests {
     #[test]
     fn zoomed_out_image_pans_inside_cell() {
         let cell = RectMm::new(0.0, 0.0, 100.0, 100.0);
-        // Ảnh vuông thu còn 50%: nằm giữa, kéo về góc trên-trái và dưới-phải được.
+        // Square photo zoomed out to 50%: centered, can be dragged to the top-left and bottom-right.
         let mid = place(cell, 100, 100, Rotation(0), FitMode::Fill, [0.0; 2], 0.5);
         assert!(approx(mid.dst.x, 25.0) && approx(mid.dst.w, 50.0));
         let tl = place(cell, 100, 100, Rotation(0), FitMode::Fill, [-1.0, -1.0], 0.5);
         assert!(approx(tl.dst.x, 0.0) && approx(tl.dst.y, 0.0));
         let br = place(cell, 100, 100, Rotation(0), FitMode::Fill, [1.0, 1.0], 0.5);
         assert!(approx(br.dst.x, 50.0) && approx(br.dst.y, 50.0));
-        // Kéo sang phải 10% ô thì ảnh dời phải 10 mm.
+        // Dragging right by 10% of the cell moves the photo 10 mm to the right.
         let d = pan_delta(cell, &mid, [0.1, 0.0]);
         let moved = place(cell, 100, 100, Rotation(0), FitMode::Fill, d, 0.5);
         assert!(approx(moved.dst.x, 35.0));
@@ -224,14 +224,14 @@ mod tests {
     #[test]
     fn rotation_swaps_aspect() {
         let cell = RectMm::new(0.0, 0.0, 50.0, 100.0);
-        // Ảnh ngang 200x100 xoay 90° thành dọc 100x200: Fill vừa khít, không cắt.
+        // Landscape 200x100 photo rotated 90° becomes portrait 100x200: Fill fits exactly, no crop.
         let p = place(cell, 200, 100, Rotation(1), FitMode::Fill, [0.0; 2], 1.0);
         assert_eq!(p.src, UvRect::FULL);
     }
 
     #[test]
     fn source_uv_mapping() {
-        // Góc trên-trái của ảnh xoay 90° cw là góc dưới-trái của ảnh gốc.
+        // The top-left corner of a photo rotated 90° cw is the bottom-left corner of the original.
         assert_eq!(Rotation(1).to_source_uv(0.0, 0.0), (0.0, 1.0));
         assert_eq!(Rotation(2).to_source_uv(0.0, 0.0), (1.0, 1.0));
         assert_eq!(Rotation(3).to_source_uv(0.0, 0.0), (1.0, 0.0));
@@ -245,7 +245,7 @@ mod tests {
 
     #[test]
     fn dpi() {
-        // 2480 px trên 210 mm (8.27 in) = 300 DPI.
+        // 2480 px over 210 mm (8.27 in) = 300 DPI.
         let p = place(RectMm::new(0.0, 0.0, 210.0, 297.0), 2480, 3508, Rotation(0), FitMode::Fit, [0.0; 2], 1.0);
         assert!((effective_dpi(&p, 2480, 3508, Rotation(0)) - 300.0).abs() < 1.0);
     }
@@ -254,7 +254,7 @@ mod tests {
     fn fill_zoom_out_shrinks_and_centers() {
         let cell = RectMm::new(0.0, 0.0, 100.0, 100.0);
         let p = place(cell, 2000, 1000, Rotation(0), FitMode::Fill, [0.0; 2], 0.5);
-        // Phủ kín cần 200 x 100 mm; thu 0,5 còn 100 x 50 mm: rộng vừa ô, cao nằm giữa.
+        // Covering needs 200 x 100 mm; zoom 0.5 gives 100 x 50 mm: full width, centered vertically.
         assert!((p.dst.w - 100.0).abs() < 1e-3 && (p.dst.h - 50.0).abs() < 1e-3);
         assert!((p.dst.y - 25.0).abs() < 1e-3);
         assert_eq!(p.src, UvRect::FULL);

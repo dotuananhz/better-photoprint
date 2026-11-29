@@ -1,6 +1,6 @@
 [package]
 name = "bpp-core"
-description = "Mô hình dữ liệu và layout engine của Better PhotoPrint (không phụ thuộc UI hay Windows)"
+description = "Data model and layout engine of Better PhotoPrint (no UI or Windows dependencies)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

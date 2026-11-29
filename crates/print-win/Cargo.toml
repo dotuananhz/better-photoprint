@@ -1,6 +1,6 @@
 [package]
 name = "bpp-print-win"
-description = "In ảnh ra máy in Windows bằng Win32 GDI. Mọi mã unsafe của app nằm trong crate này."
+description = "Prints photos to Windows printers with Win32 GDI. All of the app's unsafe code lives in this crate."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -19,7 +19,7 @@ windows = { version = "0.62", features = [
     "Win32_Storage_Xps",
 ] }
 
-# Không kế thừa [workspace.lints] (cấm unsafe): crate này gọi Win32 GDI nên
-# cần unsafe. Mọi mã unsafe của app chỉ nằm ở đây.
+# Does not inherit [workspace.lints] (which forbids unsafe): this crate calls
+# Win32 GDI and needs unsafe. All of the app's unsafe code lives here.
 [lints.rust]
 unsafe_code = "allow"

@@ -1,4 +1,4 @@
-//! Thiết lập được nhớ giữa các lần mở app.
+//! Settings remembered between app launches.
 
 use bpp_core::{FitMode, GridLayout, PageSetup};
 use serde::{Deserialize, Serialize};
@@ -14,6 +14,26 @@ pub struct Settings {
     pub printer: Option<String>,
     pub high_quality: bool,
     pub color: bool,
+    pub theme: ThemeMode,
+}
+
+/// Light, dark, or follow the Windows setting.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ThemeMode {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl ThemeMode {
+    pub fn preference(self) -> egui::ThemePreference {
+        match self {
+            ThemeMode::System => egui::ThemePreference::System,
+            ThemeMode::Light => egui::ThemePreference::Light,
+            ThemeMode::Dark => egui::ThemePreference::Dark,
+        }
+    }
 }
 
 impl Default for Settings {
@@ -25,6 +45,7 @@ impl Default for Settings {
             printer: None,
             high_quality: true,
             color: true,
+            theme: ThemeMode::System,
         }
     }
 }

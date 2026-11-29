@@ -1,4 +1,4 @@
-//! Cột phải: danh sách ảnh cần in, kéo ảnh sang trang bên trái.
+//! Right column: the photos to print, dragged onto the page on the left.
 
 use crate::app::{Action, App, DragPayload};
 use bpp_ui::widgets::{paint_photo_tile, paint_tile_selection};
@@ -9,7 +9,7 @@ pub const WIDTH: f32 = 380.0;
 
 pub fn show(app: &mut App, ui: &mut Ui) {
     let p = theme::palette(ui.ctx());
-    // Cột ảnh là một thẻ nổi trên nền xám của vùng trang, giống thanh trang ở dưới.
+    // The photo column is a card floating on the gray page area, like the page bar below.
     egui::Panel::right("library")
         .exact_size(WIDTH + 12.0)
         .resizable(false)
@@ -56,7 +56,7 @@ fn library_body(app: &mut App, ui: &mut Ui) {
     ui.add_space(10.0);
     app.photo_sel.retain(|id| app.doc.photo(*id).is_some());
     if !app.doc.photos.is_empty() {
-        // Thanh chọn ảnh nằm sát đáy cột, danh sách ảnh chiếm phần còn lại.
+        // The selection bar sits at the bottom of the column, the photo list fills the rest.
         egui::Panel::bottom("library-selection")
             .resizable(false)
             .show_separator_line(false)
@@ -143,7 +143,7 @@ fn photo_grid(app: &mut App, ui: &mut Ui) {
     }
 }
 
-/// Ảnh nhỏ đi theo con trỏ khi đang kéo.
+/// Small photo that follows the pointer while dragging.
 pub fn draw_drag_preview(app: &App, ctx: &egui::Context) {
     let Some(payload) = egui::DragAndDrop::payload::<DragPayload>(ctx) else { return };
     let Some(pos) = ctx.pointer_interact_pos() else { return };
@@ -167,7 +167,7 @@ pub fn draw_drag_preview(app: &App, ctx: &egui::Context) {
         });
 }
 
-/// Thanh chọn ảnh ở đáy cột: bên trái chọn tất cả / bỏ chọn, bên phải thùng rác.
+/// Selection bar at the bottom of the column: select all / clear on the left, trash on the right.
 fn selection_bar(app: &mut App, ui: &mut Ui) {
     let p = theme::palette(ui.ctx());
     let n = app.photo_sel.len();

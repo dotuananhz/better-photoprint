@@ -1,6 +1,6 @@
 [package]
 name = "bpp-ui"
-description = "Bộ UI tự viết của Better PhotoPrint: theme, font, icon và component trên egui"
+description = "Better PhotoPrint's own UI kit: theme, fonts, icons and components on egui"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,7 +9,7 @@ publish.workspace = true
 [dependencies]
 egui = { workspace = true }
 log = { workspace = true }
-# Vẽ icon SVG ra điểm ảnh đúng kích thước hiển thị.
+# Rasterize SVG icons at the exact displayed pixel size.
 tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd"] }
 
 [lints]

@@ -1,6 +1,6 @@
-//! Bộ UI của Better PhotoPrint, tự viết trên egui: theme (màu, cỡ chữ, font),
-//! icon và các component. Mọi màn hình của app chỉ dùng những gì crate này
-//! xuất ra; component đọc màu từ [`theme::palette`], không tự đặt màu riêng.
+//! Better PhotoPrint's UI kit, built on egui: theme (colors, text sizes, font),
+//! icons and components. Every screen of the app only uses what this crate
+//! exports; components take colors from [`theme::palette`], never their own.
 
 mod button;
 mod controls;

@@ -1,8 +1,8 @@
-//! Thanh chọn một trong nhiều mục (segmented control), tự vẽ.
+//! Pick one of several items (segmented control), drawn by hand.
 //!
-//! Thay cho `Tabs` của shadcn-egui: bản đó vẽ bóng đổ cho mục đang chọn bằng
-//! texture tính trên CPU, và mỗi lần mục đổi kích thước (lúc chuyển tab) phải
-//! tính lại mất vài giây, làm app đứng hình.
+//! Replaces shadcn-egui's `Tabs`: that one draws the selected item's shadow with a
+//! CPU-rendered texture, and every time the item changes size (when switching tabs)
+//! it is recomputed for several seconds, freezing the app.
 
 use crate::theme::palette;
 use egui::{vec2, Align2, CornerRadius, FontId, Rect, Response, Sense, Stroke, StrokeKind, Ui, Widget};
@@ -18,7 +18,7 @@ impl<'a> Tabs<'a> {
         Self { active, labels: labels.iter().map(|l| l.as_ref().to_string()).collect(), width: None }
     }
 
-    /// Chiều rộng cả thanh; các mục chia đều. Mặc định vừa đủ chữ.
+    /// Width of the whole bar; items share it equally. Defaults to fitting the text.
     pub fn width(mut self, width: f32) -> Self {
         self.width = Some(width);
         self

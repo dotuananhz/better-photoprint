@@ -1,8 +1,8 @@
-//! Lõi của Better PhotoPrint: khổ giấy, bố cục chia ô, cách đặt ảnh vào ô,
-//! và tài liệu nhiều trang. Mọi số đo đều bằng milimét.
+//! Core of Better PhotoPrint: paper sizes, cell layouts, placing photos in cells,
+//! and the multi-page document. All measurements are in millimeters.
 //!
-//! Crate này không biết gì về egui hay Windows, nên preview và bản in
-//! dùng chung đúng một phép tính.
+//! This crate knows nothing about egui or Windows, so the preview and the print
+//! share exactly the same math.
 
 pub mod document;
 pub mod geometry;

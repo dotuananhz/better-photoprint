@@ -1,8 +1,8 @@
-//! Hình học đơn giản theo milimét.
+//! Simple geometry in millimeters.
 
 use serde::{Deserialize, Serialize};
 
-/// Hình chữ nhật theo mm, gốc ở góc trên bên trái tờ giấy.
+/// Rectangle in mm, origin at the top-left corner of the sheet.
 #[derive(Clone, Copy, Debug, PartialEq, Default, Serialize, Deserialize)]
 pub struct RectMm {
     pub x: f32,
@@ -28,14 +28,14 @@ impl RectMm {
         self.h > self.w
     }
 
-    /// Thu vào mỗi cạnh `d` mm (không âm).
+    /// Shrink every side by `d` mm (never negative).
     pub fn shrink(&self, d: f32) -> Self {
         let w = (self.w - 2.0 * d).max(0.0);
         let h = (self.h - 2.0 * d).max(0.0);
         Self::new(self.x + d, self.y + d, w, h)
     }
 
-    /// Phần giao với `other`, hoặc `None` nếu không chạm nhau.
+    /// Intersection with `other`, or `None` if they do not touch.
     pub fn intersect(&self, other: &RectMm) -> Option<RectMm> {
         let x0 = self.x.max(other.x);
         let y0 = self.y.max(other.y);
@@ -45,7 +45,7 @@ impl RectMm {
     }
 }
 
-/// Vùng của ảnh theo toạ độ chuẩn hoá 0..1 (sau khi đã xoay).
+/// Region of a photo in normalized 0..1 coordinates (after rotation).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct UvRect {
     pub u0: f32,

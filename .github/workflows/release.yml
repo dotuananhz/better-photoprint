@@ -1,11 +1,11 @@
-# Tự động phát hành: đẩy một tag dạng v1.2.3 lên GitHub là workflow này build
-# bản Windows, nén thành file zip và tạo GitHub Release kèm file đó.
+# Automatic releases: pushing a tag like v1.2.3 to GitHub makes this workflow build
+# the Windows app, zip it and create a GitHub Release with that file.
 #
 #   git tag v0.2.0
 #   git push origin v0.2.0
 #
-# App đọc phiên bản từ tag (biến BPP_VERSION lúc build), nên nút "Kiểm tra
-# cập nhật" trong app so sánh đúng với các bản phát hành ở đây.
+# The app reads its version from the tag (BPP_VERSION at build time), so the
+# "Kiểm tra cập nhật" (check for updates) button compares against the releases here.
 name: Release
 
 on:

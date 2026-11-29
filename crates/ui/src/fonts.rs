@@ -1,5 +1,5 @@
-//! Font của app: Inter (giấy phép SIL OFL 1.1, xem `assets/fonts/LICENSE-INTER.txt`),
-//! đủ dấu tiếng Việt.
+//! App font: Inter (SIL OFL 1.1 license, see `assets/fonts/LICENSE-INTER.txt`),
+//! with full Vietnamese diacritics.
 
 use std::sync::Arc;
 

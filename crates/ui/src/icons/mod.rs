@@ -1,7 +1,7 @@
-//! Icon của app: file SVG của bộ Lucide (giấy phép ISC, xem
-//! `assets/icons/LICENSE-LUCIDE.txt`) nhúng vào chương trình, đọc bằng bộ đọc
-//! SVG riêng và vẽ bằng tiny-skia đúng kích thước điểm ảnh cần hiển thị.
-//! Mỗi (icon, kích thước) chỉ vẽ một lần rồi giữ lại làm texture.
+//! App icons: SVG files from the Lucide set (ISC license, see
+//! `assets/icons/LICENSE-LUCIDE.txt`) embedded in the binary, parsed by our own
+//! SVG reader and drawn with tiny-skia at the exact pixel size shown.
+//! Each (icon, size) pair is drawn once and kept as a texture.
 
 mod svg;
 
@@ -9,7 +9,7 @@ use egui::{Color32, Rect, Response, Sense, TextureHandle, TextureOptions, Ui, Ve
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-/// Một icon: tên và mã SVG.
+/// An icon: name and SVG source.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Icon {
     pub name: &'static str,
@@ -19,7 +19,7 @@ pub struct Icon {
 macro_rules! icons {
     ($($id:ident = $file:literal),* $(,)?) => {
         $(pub const $id: Icon = Icon { name: $file, svg: include_str!(concat!("../../assets/icons/", $file, ".svg")) };)*
-        /// Mọi icon có sẵn (để kiểm tra).
+        /// Every available icon (for tests).
         pub const ALL: &[Icon] = &[$($id),*];
     };
 }
@@ -39,6 +39,9 @@ icons! {
     LIST_CHECKS = "list-checks",
     LIST_X = "list-x",
     MINUS = "minus",
+    MONITOR = "monitor",
+    MOON = "moon",
+    SUN = "sun",
     PLUS = "plus",
     PRINTER = "printer",
     REDO_2 = "redo-2",
@@ -57,7 +60,7 @@ icons! {
 
 type Cache = Arc<Mutex<HashMap<(&'static str, u32, u32), Option<TextureHandle>>>>;
 
-/// Vẽ `icon` vừa trong `rect`, màu `color`, nét dày `stroke` (theo khung 24).
+/// Draw `icon` to fit in `rect`, in `color`, with stroke width `stroke` (on the 24 grid).
 pub fn paint_icon(painter: &egui::Painter, rect: Rect, icon: &Icon, color: Color32, stroke: f32) {
     let ctx = painter.ctx();
     let side = rect.width().min(rect.height());
@@ -86,14 +89,14 @@ pub fn paint_icon(painter: &egui::Painter, rect: Rect, icon: &Icon, color: Color
     }
 }
 
-/// Logo của app (icon cửa sổ / thanh tác vụ): `icon` trắng trên nền bo góc màu `bg`.
+/// App logo (window / taskbar icon): white `icon` on a rounded tile of color `bg`.
 pub fn logo_icon_data(icon: &Icon, px: u32, bg: [u8; 3]) -> Option<egui::IconData> {
     let paths = svg::parse(icon.svg).ok()?;
     let rgba = svg::logo_rgba(&paths, px, bg)?;
     Some(egui::IconData { rgba, width: px, height: px })
 }
 
-/// Logo vẽ trong giao diện (góc trái thanh công cụ).
+/// Logo drawn in the UI (left end of the toolbar).
 pub fn paint_logo(painter: &egui::Painter, rect: Rect, icon: &Icon, bg: Color32) {
     let side = rect.width().min(rect.height());
     let r = Rect::from_center_size(rect.center(), Vec2::splat(side));
@@ -101,7 +104,7 @@ pub fn paint_logo(painter: &egui::Painter, rect: Rect, icon: &Icon, bg: Color32)
     paint_icon(painter, r.shrink(side * 0.19), icon, Color32::WHITE, 2.0);
 }
 
-/// Icon đứng riêng như một widget.
+/// A standalone icon widget.
 pub struct IconView {
     icon: Icon,
     size: f32,

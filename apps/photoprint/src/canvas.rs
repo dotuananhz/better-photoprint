@@ -1,7 +1,8 @@
-//! Cột trái: preview trang giấy theo tỉ lệ thật, các ô, kéo thả, thanh công
-//! cụ nổi của ô đang chọn và thanh chuyển trang.
+//! Left column: the page preview at true proportions, cells, drag and drop,
+//! the floating toolbar of the selected cell, and the page bar.
 
 use crate::app::{Action, App, DragPayload};
+use crate::settings::ThemeMode;
 use bpp_core::paper::fmt_mm;
 use bpp_core::placement::effective_dpi;
 use bpp_core::{CellRef, FitMode, PhotoId, RectMm};
@@ -10,12 +11,12 @@ use bpp_ui::widgets::{dashed_rect, icon_button, tool_button};
 use bpp_ui::{icons, theme, Button, ButtonVariant};
 use egui::{pos2, vec2, Align2, Color32, CornerRadius, FontId, Rect, Sense, Stroke, StrokeKind, Ui};
 
-/// Dưới mức này ảnh in ra dễ bị mờ.
+/// Below this, printed photos tend to look blurry.
 const LOW_DPI: f32 = 150.0;
 
 struct View {
     paper: Rect,
-    scale: f32, // pixel màn hình / mm
+    scale: f32, // screen pixels per mm
 }
 
 impl View {
@@ -41,8 +42,8 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             let paper = Rect::from_center_size(area.center(), vec2(pw * scale, ph * scale));
             let view = View { paper, scale };
 
-            // Bấm vào nền xám: bỏ chọn ô.
-            // Đăng ký trước các ô để ô nằm trên và nhận click.
+            // Click on the gray background: deselect the cell.
+            // Registered before the cells so the cells are on top and get the clicks.
             let bg = ui.interact(full, ui.scope_id().with("canvas-bg"), Sense::click());
             if bg.clicked() {
                 app.push(Action::Select(None));
@@ -72,7 +73,7 @@ fn draw_cells(app: &mut App, ui: &mut Ui, v: &View) {
     let rects = app.doc.cell_rects(page);
     let dragging = egui::DragAndDrop::has_payload_of_type::<DragPayload>(ui.ctx());
     let ppp = ui.ctx().pixels_per_point();
-    // Ảnh trên trang này cần bản preview cạnh dài bao nhiêu px.
+    // Long side (px) of the preview needed for each photo on this page.
     let mut wanted: HashMap<PhotoId, u32> = HashMap::new();
 
     for (i, rmm) in rects.iter().enumerate() {
@@ -88,7 +89,7 @@ fn draw_cells(app: &mut App, ui: &mut Ui, v: &View) {
             (Some(_), Some((pl, c, photo))) => {
                 let dst = v.rect(pl.dst);
                 let s = pl.src;
-                // Số px màn hình mà cả tấm ảnh sẽ chiếm ở mức phóng hiện tại.
+                // Screen pixels the whole photo would cover at the current zoom.
                 let span = (s.u1 - s.u0).abs().min((s.v1 - s.v0).abs()).max(0.01);
                 let need = (dst.width().max(dst.height()) * ppp / span).ceil() as u32;
                 let side = preview_side(need, photo.width.max(photo.height));
@@ -138,7 +139,7 @@ fn draw_cells(app: &mut App, ui: &mut Ui, v: &View) {
             }
         }
 
-        // Ô có ảnh khác đang được kéo qua: viền xanh.
+        // Cell with a photo while another one is dragged over it: highlighted border.
         if dragging && content.is_some() && resp.contains_pointer() {
             ui.painter().rect_stroke(rect, CornerRadius::ZERO, Stroke::new(3.0, pal.ring), StrokeKind::Inside);
         }
@@ -146,7 +147,7 @@ fn draw_cells(app: &mut App, ui: &mut Ui, v: &View) {
             ui.painter().rect_stroke(rect, CornerRadius::ZERO, Stroke::new(2.5, pal.ring), StrokeKind::Inside);
         }
 
-        // ---- tương tác ----
+        // ---- interaction ----
         if let Some(payload) = resp.dnd_release_payload::<DragPayload>() {
             match *payload {
                 DragPayload::Photo(id) => app.push(Action::Assign(r, id)),
@@ -170,7 +171,7 @@ fn draw_cells(app: &mut App, ui: &mut Ui, v: &View) {
             }
         }
         if pans && resp.dragged() {
-            // Kéo trong ô đang chọn (chế độ Fill): dịch phần ảnh hiện ra.
+            // Dragging inside the selected cell (Fill mode): move the visible part of the photo.
             let cell_mm = app.doc.cell_rects(r.page).get(r.cell).copied();
             if let (Some((pl, c, _)), Some(cell_mm)) = (app.doc.placement(r), cell_mm) {
                 let d = resp.drag_delta();
@@ -210,22 +211,22 @@ fn draw_cells(app: &mut App, ui: &mut Ui, v: &View) {
         });
     }
 
-    // Chỉ giữ bản nét cho ảnh trên trang đang xem, để không tốn bộ nhớ GPU
-    // khi có hàng chục ảnh lớn.
+    // Only keep sharp previews for photos on the current page, so dozens of
+    // large photos do not eat up GPU memory.
     app.previews.retain(|id, _| wanted.contains_key(id));
     for (id, side) in wanted {
         app.want_preview(ui.ctx(), id, side);
     }
 }
 
-/// Cạnh dài (px) của bản preview cần đọc: làm tròn lên bội số 512 để không đọc
-/// lại liên tục khi phóng to từng chút, tối đa 4096 px và không quá ảnh gốc.
+/// Long side (px) of the preview to load: rounded up to a multiple of 512 so a
+/// little zooming does not reload it constantly, at most 4096 px and never above the original.
 fn preview_side(need: u32, original: u32) -> u32 {
     let side = need.div_ceil(512).max(1) * 512;
     side.min(4096).min(original.max(1))
 }
 
-/// Phần giấy máy in không in được: tô đỏ nhạt và viền đứt nét.
+/// The part of the paper the printer cannot print on: light red tint and dashed border.
 fn draw_printable_area(app: &App, ui: &Ui, v: &View) {
     let Some(m) = app.current_metrics() else { return };
     let red = Color32::from_rgb(239, 68, 68);
@@ -318,8 +319,8 @@ fn draw_page_bar(app: &mut App, ui: &mut Ui, full: Rect) {
         });
 }
 
-/// Nút "Thông tin ứng dụng" ở góc trái dưới vùng trang
-/// (góc phải dưới để dành cho thông báo).
+/// "About" button in the bottom-left corner of the page area
+/// (the bottom-right corner is kept for toasts).
 fn draw_about_button(app: &mut App, ui: &mut Ui, full: Rect) {
     let pal = theme::palette(ui.ctx());
     egui::Area::new(ui.scope_id().with("about-button"))
@@ -332,14 +333,46 @@ fn draw_about_button(app: &mut App, ui: &mut Ui, full: Rect) {
                 .corner_radius(10)
                 .inner_margin(egui::Margin::symmetric(4, 4))
                 .show(ui, |ui| {
-                    if icon_button(ui, icons::INFO, "Thông tin ứng dụng, kiểm tra cập nhật").clicked() {
-                        app.about.open = true;
-                    }
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 2.0;
+                        if icon_button(ui, icons::INFO, "Thông tin ứng dụng, kiểm tra cập nhật").clicked() {
+                            app.about.open = true;
+                        }
+                        ui.add(bpp_ui::Separator::new().vertical());
+                        theme_switch(app, ui);
+                    });
                 });
         });
 }
 
-/// Thanh công cụ nổi phía trên ô đang chọn.
+/// Light / dark / system theme switch, shown next to the info button.
+fn theme_switch(app: &mut App, ui: &mut Ui) {
+    let pal = theme::palette(ui.ctx());
+    let options = [
+        (ThemeMode::Light, icons::SUN, "Giao diện sáng"),
+        (ThemeMode::Dark, icons::MOON, "Giao diện tối"),
+        (ThemeMode::System, icons::MONITOR, "Theo cài đặt của Windows"),
+    ];
+    for (mode, icon, hint) in options {
+        let selected = app.theme_mode == mode;
+        let (rect, resp) = ui.allocate_exact_size(vec2(34.0, 34.0), Sense::click());
+        if selected {
+            ui.painter().rect_filled(rect, CornerRadius::same(6), pal.secondary);
+            ui.painter().rect_stroke(rect, CornerRadius::same(6), Stroke::new(1.0, pal.border), StrokeKind::Inside);
+        } else if resp.hovered() {
+            ui.painter().rect_filled(rect, CornerRadius::same(6), pal.accent);
+        }
+        let fg = if selected || resp.hovered() { pal.foreground } else { pal.muted_foreground };
+        icons::paint_icon(ui.painter(), Rect::from_center_size(rect.center(), vec2(17.0, 17.0)), &icon, fg, 1.75);
+        let resp = bpp_ui::tooltip(resp.on_hover_cursor(egui::CursorIcon::PointingHand), hint);
+        if resp.clicked() && !selected {
+            app.theme_mode = mode;
+            ui.ctx().set_theme(mode.preference());
+        }
+    }
+}
+
+/// Floating toolbar above the selected cell.
 fn draw_cell_toolbar(app: &mut App, ui: &mut Ui, v: &View, full: Rect) {
     let Some(r) = app.selected else { return };
     if r.page != app.page {
@@ -348,7 +381,7 @@ fn draw_cell_toolbar(app: &mut App, ui: &mut Ui, v: &View, full: Rect) {
     let Some(content) = app.doc.cell(r).copied() else { return };
     let Some(cell) = app.doc.cell_rects(r.page).get(r.cell).map(|x| v.rect(*x)) else { return };
     let pal = theme::palette(ui.ctx());
-    // Kích thước ước lượng của thanh để đặt nó giữa phía trên ô, không tràn khỏi vùng vẽ.
+    // Estimated toolbar size, to center it above the cell without leaving the canvas.
     let width = if content.mode == FitMode::Fill { 600.0 } else { 380.0 };
     let height = 62.0;
     let x = (cell.center().x - width / 2.0).max(full.left() + 8.0).min((full.right() - width - 8.0).max(full.left() + 8.0));
@@ -389,11 +422,11 @@ fn draw_cell_toolbar(app: &mut App, ui: &mut Ui, v: &View, full: Rect) {
                         if content.mode == FitMode::Fill {
                             ui.add(bpp_ui::Separator::new().vertical());
                             let out = tool_button(ui, icons::ZOOM_OUT, "Thu nhỏ", false, false);
-                            if bpp_ui::tooltip(out, "Thu nhỏ ảnh trong ô (cuộn chuột trên ảnh cũng được)").clicked() {
+                            if bpp_ui::tooltip(out, "Bấm hoặc cuộn chuột để thu nhỏ ảnh").clicked() {
                                 app.push(Action::BeginContinuousEdit);
                                 app.push(Action::Zoom(r, content.zoom / 1.15));
                             }
-                            // Thanh trượt theo thang log: 30% .. 300%.
+                            // Logarithmic slider: 30% .. 300%.
                             let (rect, _) = ui.allocate_exact_size(egui::vec2(110.0, 50.0), egui::Sense::hover());
                             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(egui::vec2(4.0, 0.0))).layout(egui::Layout::top_down(egui::Align::Center)));
                             child.add_space(9.0);
@@ -410,12 +443,12 @@ fn draw_cell_toolbar(app: &mut App, ui: &mut Ui, v: &View, full: Rect) {
                                     .sense(egui::Sense::click())
                                     .wrap_mode(egui::TextWrapMode::Extend),
                             );
-                            if bpp_ui::tooltip(pct, "Bấm để về 100% (vừa phủ kín ô)").clicked() {
+                            if bpp_ui::tooltip(pct, "Bấm để về 100%").clicked() {
                                 app.push(Action::BeginContinuousEdit);
                                 app.push(Action::Zoom(r, 1.0));
                             }
                             let zin = tool_button(ui, icons::ZOOM_IN, "Phóng to", false, false);
-                            if bpp_ui::tooltip(zin, "Phóng to ảnh trong ô (cuộn chuột trên ảnh cũng được)").clicked() {
+                            if bpp_ui::tooltip(zin, "Bấm hoặc cuộn chuột để phóng to ảnh").clicked() {
                                 app.push(Action::BeginContinuousEdit);
                                 app.push(Action::Zoom(r, content.zoom * 1.15));
                             }

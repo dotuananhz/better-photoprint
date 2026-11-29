@@ -1,6 +1,6 @@
 [package]
 name = "bpp-imaging"
-description = "Đọc ảnh, xoay theo EXIF, tạo thumbnail và dựng bitmap cho từng ô khi in"
+description = "Photo loading, EXIF rotation, thumbnails and per-cell bitmap rendering for printing"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

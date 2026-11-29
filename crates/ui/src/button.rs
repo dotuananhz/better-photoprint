@@ -1,4 +1,4 @@
-//! Nút bấm: chữ, icon, hoặc cả hai, theo các kiểu (variant) của bộ UI.
+//! Buttons: text, icon, or both, in the UI kit's variants.
 
 use crate::icons::{paint_icon, Icon, CHEVRON_DOWN};
 use crate::theme::{palette, CONTROL_HEIGHT, RADIUS};
@@ -6,16 +6,16 @@ use egui::{vec2, Color32, CornerRadius, FontId, Rect, Response, Sense, Stroke, S
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ButtonVariant {
-    /// Nút chính: nền đậm.
+    /// Primary button: solid background.
     #[default]
     Default,
-    /// Viền mảnh, nền trắng.
+    /// Thin border, plain background.
     Outline,
-    /// Nền xám nhạt.
+    /// Light gray background.
     Secondary,
-    /// Không nền, chỉ hiện nền khi rê chuột.
+    /// No background, only shown on hover.
     Ghost,
-    /// Hành động nguy hiểm (xoá): nền đỏ nhạt, chữ đỏ.
+    /// Dangerous action (delete): light red background, red text.
     Destructive,
 }
 
@@ -24,7 +24,7 @@ pub enum ButtonSize {
     #[default]
     Default,
     Small,
-    /// Vuông, chỉ có icon.
+    /// Square, icon only.
     Icon,
 }
 
@@ -52,14 +52,14 @@ impl Button {
         self.size = size;
         self
     }
-    /// Thêm mũi tên xuống, cho nút mở popup.
+    /// Add a down arrow, for buttons that open a popup.
     pub fn has_popup(mut self, yes: bool) -> Self {
         self.has_popup = yes;
         self
     }
 }
 
-/// Màu nền, viền, chữ của một kiểu nút ở trạng thái thường / rê chuột.
+/// Background, border and text colors of a variant, normal / hovered.
 fn colors(ui: &Ui, variant: ButtonVariant, hovered: bool, pressed: bool) -> (Color32, Stroke, Color32) {
     let p = palette(ui.ctx());
     let darken = |c: Color32, k: f32| c.lerp_to_gamma(p.foreground, k);
@@ -95,7 +95,7 @@ impl Widget for Button {
         let icon_size = 16.0;
         let gap = 8.0;
         let show_text = self.size != ButtonSize::Icon && !self.text.is_empty();
-        // Màu chữ phụ thuộc trạng thái nên tô sau; dựng chữ với màu tạm.
+        // Text color depends on the state, so it is painted later; lay it out with a placeholder color.
         let galley = show_text.then(|| ui.painter().layout_no_wrap(self.text.clone(), font.clone(), Color32::PLACEHOLDER));
         let pad_x = if self.size == ButtonSize::Small { 10.0 } else { 14.0 };
         let mut content_w = 0.0;
@@ -116,7 +116,7 @@ impl Widget for Button {
         } else {
             vec2((content_w + pad_x * 2.0).max(height), height)
         };
-        // Trong layout giãn ngang (ví dụ `add_sized`), nút chiếm hết bề ngang được cấp.
+        // In a horizontally justified layout (e.g. `add_sized`), take the full width given.
         let desired = if ui.layout().horizontal_justify() { vec2(ui.available_width().max(desired.x), desired.y) } else { desired };
         let (rect, resp) = ui.allocate_exact_size(desired, Sense::click());
         if ui.is_rect_visible(rect) {

@@ -1,10 +1,10 @@
-//! Bộ đọc SVG tối giản cho icon nét (kiểu Lucide): `path`, `line`, `rect`,
-//! `circle`, `ellipse`, `polyline`, `polygon` trong khung 24 × 24, vẽ bằng nét
-//! `currentColor`. Không hỗ trợ màu tô, gradient, transform.
+//! Minimal SVG reader for stroke icons (Lucide style): `path`, `line`, `rect`,
+//! `circle`, `ellipse`, `polyline`, `polygon` on a 24 × 24 grid, stroked with
+//! `currentColor`. No fills, gradients or transforms.
 
 use tiny_skia as sk;
 
-/// Đọc các hình trong SVG thành path của tiny-skia (toạ độ của viewBox).
+/// Read the shapes of an SVG into a tiny-skia path (viewBox coordinates).
 pub fn parse(src: &str) -> Result<Vec<sk::Path>, String> {
     let mut out = Vec::new();
     let mut rest = src;
@@ -17,8 +17,8 @@ pub fn parse(src: &str) -> Result<Vec<sk::Path>, String> {
             continue;
         }
         let name = tag.split(|c: char| c.is_whitespace() || c == '/').next().unwrap_or("");
-        // Thẻ không phải hình vẽ (metadata, title, defs…): bỏ qua cả nội dung bên trong.
-        // Có công cụ chép file chèn thêm <metadata> vào SVG, nên phải chịu được.
+        // Non-drawing elements (metadata, title, defs…): skip them and everything inside.
+        // Some file-copy tools inject <metadata> into SVGs, so this must cope with it.
         if matches!(name, "metadata" | "title" | "desc" | "defs" | "style" | "script") {
             if !tag.ends_with('/') {
                 let close = format!("</{name}");
@@ -130,7 +130,7 @@ fn rounded_rect(pb: &mut sk::PathBuilder, x: f32, y: f32, w: f32, h: f32, r: f32
     pb.close();
 }
 
-/// Đọc dần số và lệnh trong chuỗi `d`.
+/// Reads numbers and commands from a `d` string one at a time.
 struct Tokens<'a> {
     s: &'a [u8],
     i: usize,
@@ -159,7 +159,7 @@ impl<'a> Tokens<'a> {
         self.skip();
         self.s.get(self.i).is_some_and(|c| c.is_ascii_digit() || matches!(c, b'-' | b'+' | b'.'))
     }
-    /// Cờ của lệnh cung tròn: một chữ số 0/1, có thể dính liền số sau.
+    /// Arc command flag: a single 0/1 digit, possibly glued to the next number.
     fn flag(&mut self) -> Option<bool> {
         self.skip();
         let c = *self.s.get(self.i)?;
@@ -205,7 +205,7 @@ fn path_data(pb: &mut sk::PathBuilder, d: &str) -> Result<(), String> {
     let mut t = Tokens::new(d);
     let (mut cx, mut cy) = (0.0f32, 0.0f32);
     let (mut sx, mut sy) = (0.0f32, 0.0f32);
-    // Điểm điều khiển cuối, để suy ra điểm phản chiếu của S / T.
+    // Last control point, to derive the reflected point for S / T.
     let mut last_c: Option<(f32, f32)> = None;
     let mut last_q: Option<(f32, f32)> = None;
     let mut cmd = t.command().ok_or("d phải bắt đầu bằng lệnh")?;
@@ -221,7 +221,7 @@ fn path_data(pb: &mut sk::PathBuilder, d: &str) -> Result<(), String> {
                 cy = oy + num(&mut t)?;
                 pb.move_to(cx, cy);
                 (sx, sy) = (cx, cy);
-                // Cặp số tiếp theo sau M là L.
+                // Further coordinate pairs after M are L.
                 cmd = if rel { b'l' } else { b'L' };
                 if !t.at_number() {
                     match t.command() {
@@ -292,7 +292,7 @@ fn path_data(pb: &mut sk::PathBuilder, d: &str) -> Result<(), String> {
         }
         last_c = next_c;
         last_q = next_q;
-        // Lệnh lặp lại ngầm khi còn số.
+        // The command repeats implicitly while numbers remain.
         if !cmd.eq_ignore_ascii_case(&b'Z') && t.at_number() {
             continue;
         }
@@ -304,7 +304,7 @@ fn path_data(pb: &mut sk::PathBuilder, d: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Cung elip theo SVG, đổi sang các đoạn Bézier bậc ba (tối đa 90° mỗi đoạn).
+/// SVG elliptical arc, converted to cubic Bézier segments (at most 90° each).
 #[allow(clippy::too_many_arguments)]
 fn arc_to(pb: &mut sk::PathBuilder, from: (f32, f32), rx: f32, ry: f32, rot_deg: f32, large: bool, sweep: bool, to: (f32, f32)) {
     let (x1, y1) = (from.0 as f64, from.1 as f64);
@@ -377,7 +377,7 @@ fn arc_to(pb: &mut sk::PathBuilder, from: (f32, f32), rx: f32, ry: f32, rot_deg:
     }
 }
 
-/// Vẽ icon thành ảnh trắng có độ trong suốt, cạnh `px` điểm ảnh.
+/// Render an icon as a white image with alpha, `px` pixels square.
 pub fn rasterize(paths: &[sk::Path], px: u32, stroke_width: f32) -> Option<egui::ColorImage> {
     let mut pixmap = sk::Pixmap::new(px, px)?;
     let scale = px as f32 / 24.0;
@@ -394,14 +394,14 @@ pub fn rasterize(paths: &[sk::Path], px: u32, stroke_width: f32) -> Option<egui:
     for p in paths {
         pixmap.stroke_path(p, &paint, &stroke, transform, None);
     }
-    // Pixmap là RGBA đã nhân alpha, đúng định dạng egui cần.
+    // The pixmap is premultiplied RGBA, exactly the format egui expects.
     let data = pixmap.data();
     let pixels = data.as_chunks::<4>().0.iter().map(|c| egui::Color32::from_rgba_premultiplied(c[0], c[1], c[2], c[3])).collect();
     Some(egui::ColorImage::new([px as usize, px as usize], pixels))
 }
 
-/// Logo vuông `px` × `px`: nền bo góc màu `bg`, icon trắng ở giữa.
-/// Trả về RGBA chưa nhân alpha (định dạng icon cửa sổ cần).
+/// Square `px` × `px` logo: rounded tile of color `bg`, white icon in the middle.
+/// Returns non-premultiplied RGBA (the format window icons need).
 pub fn logo_rgba(paths: &[sk::Path], px: u32, bg: [u8; 3]) -> Option<Vec<u8>> {
     let mut pixmap = sk::Pixmap::new(px, px)?;
     let s = px as f32;
@@ -411,7 +411,7 @@ pub fn logo_rgba(paths: &[sk::Path], px: u32, bg: [u8; 3]) -> Option<Vec<u8>> {
     fill.set_color_rgba8(bg[0], bg[1], bg[2], 255);
     fill.anti_alias = true;
     pixmap.fill_path(&pb.finish()?, &fill, sk::FillRule::Winding, sk::Transform::identity(), None);
-    // Icon chiếm 62% cạnh, nằm giữa.
+    // The icon takes 62% of the side, centered.
     let scale = s * 0.62 / 24.0;
     let offset = s * 0.19;
     let transform = sk::Transform::from_row(scale, 0.0, 0.0, scale, offset, offset);
@@ -444,7 +444,7 @@ mod tests {
 
     #[test]
     fn ignores_injected_metadata() {
-        // Bản check.svg đã bị chèn <metadata> (C2PA) khi chép sang máy Windows.
+        // This copy of check.svg got a <metadata> (C2PA) block injected when copied to Windows.
         let src = include_str!("test-c2pa.svg");
         let p = parse(src).unwrap();
         assert_eq!(p.len(), 1);
