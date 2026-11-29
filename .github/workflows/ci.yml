@@ -1,5 +1,5 @@
 # Checks every push to main and every pull request:
-# runs the tests and clippy on Windows (the app's main platform).
+# runs the tests, clippy and an installer build on Windows (the app's main platform).
 name: CI
 
 on:
@@ -24,3 +24,10 @@ jobs:
         run: cargo test --workspace
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
+      # Compile the installer script with a debug build, so a broken .iss shows up
+      # here instead of when a release tag is pushed.
+      - name: Installer check
+        shell: pwsh
+        run: |
+          cargo build -p better-photoprint
+          ./installer/build-installer.ps1 -Version 0.0.0 -ExeDir ..\target\debug

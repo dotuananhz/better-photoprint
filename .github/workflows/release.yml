@@ -1,5 +1,5 @@
 # Automatic releases: pushing a tag like v1.2.3 to GitHub makes this workflow build
-# the Windows app and create a GitHub Release with the .exe attached.
+# the Windows app and its installer, and create a GitHub Release with the setup .exe attached.
 #
 #   git tag v0.2.0
 #   git push origin v0.2.0
@@ -40,25 +40,23 @@ jobs:
           BPP_VERSION: ${{ env.TAG }}
         run: cargo build --release -p better-photoprint
 
-      # The app is a single self-contained .exe (fonts and icons are embedded),
-      # so the release ships just that file: download and double-click.
-      - name: Package
+      # Windows installer (Inno Setup): per-user install, Start menu shortcut, uninstaller.
+      - name: Installer
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Path dist | Out-Null
-          $exe = "dist/BetterPhotoPrint-$env:TAG-windows-x64.exe"
-          Copy-Item target/release/better-photoprint.exe $exe
-          "EXE=$exe" | Out-File -FilePath $env:GITHUB_ENV -Append
+          $setup = ./installer/build-installer.ps1 -Version $env:TAG | Select-Object -Last 1
+          "SETUP=$setup" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
-          $notes = "**Download** ``BetterPhotoPrint-$env:TAG-windows-x64.exe`` below and double-click it. Nothing to install or unzip. Windows 10/11, 64-bit.`n`nIf Windows SmartScreen says ""Windows protected your PC"", click **More info**, then **Run anyway** (the app is not code-signed)."
+          $file = Split-Path $env:SETUP -Leaf
+          $notes = "**Download** ``$file`` below, run it and follow the steps. It installs for your Windows account only, so no admin rights are needed, and adds Better PhotoPrint to the Start menu. Uninstall it from Windows **Settings > Apps**. Windows 10/11, 64-bit.`n`nIf Windows SmartScreen says ""Windows protected your PC"", click **More info**, then **Run anyway** (the installer is not code-signed)."
           gh release view $env:TAG *> $null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload $env:TAG $env:EXE --clobber
+            gh release upload $env:TAG $env:SETUP --clobber
           } else {
-            gh release create $env:TAG $env:EXE --title "Better PhotoPrint $env:TAG" --notes $notes --generate-notes
+            gh release create $env:TAG $env:SETUP --title "Better PhotoPrint $env:TAG" --notes $notes --generate-notes
           }

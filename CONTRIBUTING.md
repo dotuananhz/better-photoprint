@@ -56,7 +56,14 @@ git tag v0.2.0
 git push origin v0.2.0
 ```
 
-`release.yml` builds the Windows app with the version taken from the tag and creates a GitHub Release with the single self-contained `BetterPhotoPrint-v0.2.0-windows-x64.exe` attached. The ⓘ button in the app checks this Releases page for new versions.
+`release.yml` builds the Windows app with the version taken from the tag, packs it into an installer with [Inno Setup](https://jrsoftware.org/isinfo.php) (`installer/better-photoprint.iss`) and creates a GitHub Release with `BetterPhotoPrint-Setup-0.2.0.exe` attached. The installer is per-user by default (no admin rights), adds a Start menu shortcut and an uninstaller. CI also compiles the installer on every push, so a broken script is caught early.
+
+To build the installer locally, install Inno Setup 6, then:
+
+```powershell
+cargo build --release -p better-photoprint
+./installer/build-installer.ps1 -Version 0.2.0   # writes dist\BetterPhotoPrint-Setup-0.2.0.exe
+``` The ⓘ button in the app checks this Releases page for new versions.
 
 ## Demo mode (automatic screenshots)
 
