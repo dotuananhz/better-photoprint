@@ -60,7 +60,7 @@ pub fn parse(src: &str) -> Result<Vec<sk::Path>, String> {
             }
             "polyline" | "polygon" => {
                 let nums = numbers(a("points").unwrap_or(""));
-                for (i, xy) in nums.chunks_exact(2).enumerate() {
+                for (i, xy) in nums.as_chunks::<2>().0.iter().enumerate() {
                     if i == 0 {
                         pb.move_to(xy[0], xy[1]);
                     } else {
@@ -396,7 +396,7 @@ pub fn rasterize(paths: &[sk::Path], px: u32, stroke_width: f32) -> Option<egui:
     }
     // Pixmap là RGBA đã nhân alpha, đúng định dạng egui cần.
     let data = pixmap.data();
-    let pixels = data.chunks_exact(4).map(|c| egui::Color32::from_rgba_premultiplied(c[0], c[1], c[2], c[3])).collect();
+    let pixels = data.as_chunks::<4>().0.iter().map(|c| egui::Color32::from_rgba_premultiplied(c[0], c[1], c[2], c[3])).collect();
     Some(egui::ColorImage::new([px as usize, px as usize], pixels))
 }
 

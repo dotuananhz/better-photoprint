@@ -1,4 +1,4 @@
-﻿# Better PhotoPrint
+# Better PhotoPrint
 
 App Windows viết bằng Rust để xếp nhiều ảnh lên một tờ giấy (ví dụ 2 ảnh A5 trên một tờ A4) và in đúng kích thước thật, việc mà hộp thoại in ảnh của Windows 11 không làm được.
 

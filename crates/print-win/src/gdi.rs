@@ -410,7 +410,7 @@ fn draw_item(hdc: HDC, m: &RawMetrics, item: &crate::PrintItem) -> Result<(), Pr
     let mut bits = vec![0u8; stride * h as usize];
     for (y, row) in rgb.rows().enumerate() {
         let line = &mut bits[y * stride..y * stride + w as usize * 3];
-        for (px, out) in row.zip(line.chunks_exact_mut(3)) {
+        for (px, out) in row.zip(line.as_chunks_mut::<3>().0) {
             out[0] = px.0[2];
             out[1] = px.0[1];
             out[2] = px.0[0];
