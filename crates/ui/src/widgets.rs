@@ -300,3 +300,25 @@ pub fn tool_button(ui: &mut Ui, icon: Icon, label: &str, selected: bool, destruc
     painter.text(pos2(rect.center().x, rect.bottom() - 11.0), Align2::CENTER_CENTER, label, font, fg);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
+
+/// Dấu chọn ở góc trái trên của thẻ ảnh: vòng trống khi rê chuột, dấu tích khi
+/// đã chọn, kèm viền đậm quanh thẻ.
+pub fn paint_tile_selection(ui: &Ui, rect: Rect, selected: bool, hovered: bool) {
+    if !selected && !hovered {
+        return;
+    }
+    let p = palette(ui.ctx());
+    let painter = ui.painter_at(rect.expand(2.0));
+    let c = pos2(rect.left() + 15.0, rect.top() + 15.0);
+    if selected {
+        let r = radius(ui.ctx()) as u8;
+        painter.rect_stroke(rect, CornerRadius::same(r), Stroke::new(3.0, p.primary), StrokeKind::Inside);
+        painter.circle_filled(c, 9.0, p.primary);
+        let s = Stroke::new(1.8, p.primary_foreground);
+        painter.line_segment([c + vec2(-4.0, 0.0), c + vec2(-1.0, 3.0)], s);
+        painter.line_segment([c + vec2(-1.0, 3.0), c + vec2(4.5, -3.0)], s);
+    } else {
+        painter.circle_filled(c, 9.0, Color32::from_black_alpha(70));
+        painter.circle_stroke(c, 9.0, Stroke::new(1.5, Color32::WHITE));
+    }
+}

@@ -11,6 +11,7 @@ mod print_dialog;
 mod printing;
 mod settings;
 mod toolbar;
+mod watchdog;
 
 fn main() -> eframe::Result {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
@@ -24,7 +25,7 @@ fn main() -> eframe::Result {
         viewport: egui::ViewportBuilder::default()
             .with_title("Better PhotoPrint")
             .with_inner_size([1280.0, 800.0])
-            .with_min_inner_size([960.0, 600.0])
+            .with_min_inner_size([1200.0, 640.0])
             .with_drag_and_drop(true)
             // Không dùng thanh tiêu đề của Windows: thanh công cụ nằm sát mép trên
             // và có sẵn nút thu nhỏ / phóng to / đóng.

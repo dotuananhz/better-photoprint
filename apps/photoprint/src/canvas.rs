@@ -5,7 +5,7 @@ use crate::app::{Action, App, DragPayload};
 use bpp_core::paper::fmt_mm;
 use bpp_core::placement::effective_dpi;
 use bpp_core::{CellRef, FitMode, RectMm};
-use bpp_ui::widgets::{dashed_rect, icon_button, muted_text, tool_button};
+use bpp_ui::widgets::{dashed_rect, icon_button, tool_button};
 use bpp_ui::{icons, theme, Button, ButtonVariant};
 use egui::{pos2, vec2, Align2, Color32, CornerRadius, FontId, Rect, Sense, Stroke, StrokeKind, Ui};
 
@@ -310,7 +310,7 @@ fn draw_cell_toolbar(app: &mut App, ui: &mut Ui, v: &View, full: Rect) {
     let pal = theme::palette(ui.ctx());
     // Kích thước ước lượng của thanh để đặt nó giữa phía trên ô, không tràn khỏi vùng vẽ.
     let width = if content.mode == FitMode::Fill { 600.0 } else { 380.0 };
-    let height = if content.mode == FitMode::Fill { 80.0 } else { 62.0 };
+    let height = 62.0;
     let x = (cell.center().x - width / 2.0).max(full.left() + 8.0).min((full.right() - width - 8.0).max(full.left() + 8.0));
     let y = if cell.top() - height - 6.0 > full.top() + 44.0 { cell.top() - height - 6.0 } else { cell.top() + 8.0 };
     egui::Area::new(ui.scope_id().with("cell-toolbar"))
@@ -386,9 +386,6 @@ fn draw_cell_toolbar(app: &mut App, ui: &mut Ui, v: &View, full: Rect) {
                             app.push(Action::Clear(r));
                         }
                     });
-                    if content.mode == FitMode::Fill {
-                        muted_text(ui, "Mẹo: kéo trong ô để chọn phần ảnh hiện ra");
-                    }
                 });
         });
 }

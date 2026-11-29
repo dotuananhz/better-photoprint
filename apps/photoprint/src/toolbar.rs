@@ -27,15 +27,16 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             let bar = ui.max_rect();
             window_drag_area(ui, bar);
             ui.horizontal_centered(|ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
+                ui.spacing_mut().item_spacing.x = 10.0;
                 paper_controls(app, ui);
                 ui.add(Separator::new().vertical());
                 layout_button(app, ui);
+                ui.add(Separator::new().vertical());
                 spacing_controls(app, ui);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 0.0;
                     window_controls(ui, BAR_HEIGHT);
-                    ui.add_space(10.0);
+                    ui.add_space(8.0);
                     ui.spacing_mut().item_spacing.x = 8.0;
                     let pages = app.doc.printable_pages().len();
                     let label = if pages > 0 { format!("In ({pages} trang)") } else { "In".to_string() };
@@ -58,11 +59,11 @@ pub fn show(app: &mut App, ui: &mut Ui) {
 }
 
 fn paper_controls(app: &mut App, ui: &mut Ui) {
-    muted_text(ui, "Khổ giấy");
+    label(ui, "Khổ giấy");
     let labels: Vec<String> = PaperSize::ALL.iter().map(|p| p.label()).collect();
     let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
     let mut idx = PaperSize::ALL.iter().position(|p| *p == app.doc.setup.paper).unwrap_or(0);
-    if ui.add(Select::new("paper", &mut idx, &refs).width(200.0)).changed() {
+    if ui.add(Select::new("paper", &mut idx, &refs).width(190.0)).changed() {
         app.push(Action::SetPaper(PaperSize::ALL[idx]));
     }
     let mut o = match app.doc.setup.orientation {
@@ -75,20 +76,27 @@ fn paper_controls(app: &mut App, ui: &mut Ui) {
 }
 
 fn spacing_controls(app: &mut App, ui: &mut Ui) {
-    muted_text(ui, "Lề");
+    label(ui, "Lề");
     let labels: Vec<String> = MARGINS.iter().map(|m| format!("{m} mm")).collect();
     let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
     let mut i = nearest(&MARGINS, app.doc.setup.margin_mm);
     if ui.add(Select::new("margin", &mut i, &refs).width(84.0)).changed() {
         app.push(Action::SetMargin(MARGINS[i]));
     }
-    muted_text(ui, "Khoảng cách");
+    ui.add_space(4.0);
+    label(ui, "Khoảng cách");
     let labels: Vec<String> = GAPS.iter().map(|m| format!("{m} mm")).collect();
     let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
     let mut i = nearest(&GAPS, app.doc.setup.gap_mm);
     if ui.add(Select::new("gap", &mut i, &refs).width(84.0)).changed() {
         app.push(Action::SetGap(GAPS[i]));
     }
+}
+
+/// Nhãn trước mỗi ô chọn trên thanh công cụ.
+fn label(ui: &mut Ui, text: &str) {
+    let p = theme::palette(ui.ctx());
+    ui.label(egui::RichText::new(text).size(14.0).color(p.muted_foreground));
 }
 
 fn nearest(list: &[f32], v: f32) -> usize {

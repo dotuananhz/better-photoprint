@@ -5,10 +5,12 @@
 //! app có bộ component riêng, chỉ cần thay phần thân của crate này, các màn
 //! hình giữ nguyên.
 
+mod tabs;
 pub mod theme;
 pub mod widgets;
 
 pub use egui;
+pub use tabs::Tabs;
 
 /// Component cơ bản (hiện mượn từ shadcn-egui).
 pub use shadcn_egui::components::{
@@ -22,7 +24,6 @@ pub use shadcn_egui::components::{
     separator::Separator,
     slider::Slider,
     switch::Switch,
-    tabs::Tabs,
     tooltip::tooltip,
 };
 

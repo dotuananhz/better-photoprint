@@ -42,6 +42,11 @@ pub enum Action {
     Select(Option<CellRef>),
     AddFiles(Vec<PathBuf>),
     RemovePhoto(PhotoId),
+    /// Xoá nhiều ảnh đã chọn trong danh sách.
+    RemovePhotos(Vec<PhotoId>),
+    /// Bấm vào ảnh trong danh sách: (ảnh, giữ Ctrl, giữ Shift, danh sách đang hiện).
+    ClickPhoto(PhotoId, bool, bool, Vec<PhotoId>),
+    SelectPhotos(Vec<PhotoId>),
     PlaceNext(PhotoId),
     Undo,
     Redo,
@@ -77,6 +82,9 @@ pub struct App {
     redo: Vec<Document>,
     pub page: usize,
     pub selected: Option<CellRef>,
+    /// Ảnh đang chọn trong danh sách (để xoá nhiều ảnh cùng lúc).
+    pub photo_sel: HashSet<PhotoId>,
+    photo_anchor: Option<PhotoId>,
     pub library_tab: usize,
     pub thumbs: HashMap<PhotoId, egui::TextureHandle>,
     pub failed: HashMap<PhotoId, String>,
@@ -121,6 +129,7 @@ impl App {
 
         let worker = PrintWorker::new();
         worker.load_printers(&cc.egui_ctx);
+        crate::watchdog::start(cc.egui_ctx.clone());
 
         let mut app = Self {
             doc,
@@ -128,6 +137,8 @@ impl App {
             redo: Vec::new(),
             page: 0,
             selected: None,
+            photo_sel: HashSet::new(),
+            photo_anchor: None,
             library_tab: 0,
             thumbs: HashMap::new(),
             failed: HashMap::new(),
@@ -315,12 +326,52 @@ impl App {
                 self.page = p.min(self.doc.pages.len() - 1);
                 self.selected = None;
             }
-            Select(r) => self.selected = r,
+            Select(r) => {
+                self.selected = r;
+                if r.is_some() {
+                    self.photo_sel.clear();
+                }
+            }
             AddFiles(files) => self.add_files(ctx, collect_images(&files)),
             RemovePhoto(id) => {
+                // Giữ lại thumbnail để Hoàn tác hiện được ảnh ngay.
                 self.checkpoint();
                 self.doc.remove_photo(id);
-                self.thumbs.remove(&id);
+                self.photo_sel.remove(&id);
+            }
+            RemovePhotos(ids) => {
+                if !ids.is_empty() {
+                    self.checkpoint();
+                    for id in &ids {
+                        self.doc.remove_photo(*id);
+                        self.photo_sel.remove(id);
+                    }
+                    self.selected = self.selected.filter(|r| r.page < self.doc.pages.len());
+                    self.toast(format!("Đã xoá {} ảnh · Ctrl+Z để hoàn tác", ids.len()));
+                }
+            }
+            ClickPhoto(id, ctrl, shift, visible) => {
+                self.selected = None;
+                let anchor = self.photo_anchor.and_then(|a| visible.iter().position(|x| *x == a));
+                let here = visible.iter().position(|x| *x == id);
+                match (shift, anchor, here) {
+                    (true, Some(a), Some(h)) => {
+                        if !ctrl {
+                            self.photo_sel.clear();
+                        }
+                        self.photo_sel.extend(&visible[a.min(h)..=a.max(h)]);
+                    }
+                    _ => {
+                        if !self.photo_sel.remove(&id) {
+                            self.photo_sel.insert(id);
+                        }
+                        self.photo_anchor = Some(id);
+                    }
+                }
+            }
+            SelectPhotos(ids) => {
+                self.photo_sel = ids.into_iter().collect();
+                self.photo_anchor = None;
             }
             PlaceNext(id) => match self.next_empty_cell() {
                 Some(r) => {
@@ -522,6 +573,16 @@ impl App {
             if i.consume_key(Modifiers::NONE, Key::ArrowRight) && self.page + 1 < self.doc.pages.len() {
                 acts.push(Action::GoPage(self.page + 1));
             }
+            if !self.photo_sel.is_empty() {
+                if i.consume_key(Modifiers::NONE, Key::Delete) || i.consume_key(Modifiers::NONE, Key::Backspace) {
+                    let mut ids: Vec<_> = self.photo_sel.iter().copied().collect();
+                    ids.sort_unstable();
+                    acts.push(Action::RemovePhotos(ids));
+                }
+                if i.consume_key(Modifiers::NONE, Key::Escape) {
+                    acts.push(Action::SelectPhotos(Vec::new()));
+                }
+            }
             if let Some(r) = self.selected {
                 if i.consume_key(Modifiers::NONE, Key::Delete) || i.consume_key(Modifiers::NONE, Key::Backspace) {
                     acts.push(Action::Clear(r));
@@ -575,6 +636,10 @@ impl App {
                     // Xếp sẵn vài ảnh, chừa ô trống cho cảnh "main".
                     // Chỉ dùng để dựng cảnh chụp màn hình.
                     self.doc.auto_fill();
+                    if demo.scene == "select" {
+                        let ids: Vec<_> = self.doc.photos.iter().skip(1).take(3).map(|p| p.id).collect();
+                        self.photo_sel = ids.into_iter().collect();
+                    }
                     if demo.scene == "main" {
                         self.doc.clear_cell(CellRef { page: 0, cell: 1 });
                     }
@@ -615,6 +680,20 @@ impl App {
             self.selected = Some(r);
             self.actions.push(Action::SetMode(r, m));
             self.actions.push(Action::Zoom(r, 0.3 + (d.frames % 50) as f32 * 0.05));
+            self.library_tab = (d.frames as usize / 2) % 3;
+            // Hộp thoại In đổi kích thước liên tục (chọn trang, công tắc, cảnh báo).
+            if d.frames == 30 {
+                self.actions.push(Action::OpenPrint);
+            }
+            self.print.range_mode = (d.frames as usize / 7) % 3;
+            self.print.settings.high_quality = d.frames % 11 < 5;
+            if d.frames % 40 == 0 {
+                self.actions.push(Action::SetMargin(if d.frames % 80 == 0 { 0.0 } else { 3.0 }));
+            }
+            if d.frames == 200 {
+                self.print.open = false;
+                ctx.data_mut(|m| m.insert_temp(egui::Id::unique("demo-open-layout"), true));
+            }
             return;
         }
         let (scene_print, frames) = self.demo.as_ref().map(|d| (d.scene == "printjob", d.frames)).unwrap_or_default();
@@ -639,6 +718,10 @@ impl App {
                 if let Some(buf) = bpp_imaging::image::RgbaImage::from_raw(w as u32, h as u32, raw) {
                     let _ = buf.save(&out);
                     log::info!("Đã chụp màn hình {}", out.display());
+                log::info!(
+                    "Khung hình chậm nhất: {} ms",
+                    crate::watchdog::SLOWEST_FRAME_MS.load(std::sync::atomic::Ordering::Relaxed)
+                );
                 }
                 c2.send_viewport_cmd(egui::ViewportCommand::Close);
                 c2.request_repaint();
@@ -652,24 +735,36 @@ impl App {
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        use crate::watchdog::phase;
         let ctx = ui.ctx().clone();
+        crate::watchdog::frame_start();
+        phase("xử lý ảnh/máy in nền");
         self.handle_background(&ctx);
+        phase("phím tắt, kéo thả file");
         self.handle_input(&ctx);
         self.run_demo(&ctx);
 
+        phase("thanh công cụ");
         crate::toolbar::show(self, ui);
+        phase("danh sách ảnh");
         crate::library::show(self, ui);
+        phase("trang giấy");
         crate::canvas::show(self, ui);
+        phase("hộp thoại in");
         crate::print_dialog::show(self, &ctx);
+        phase("thông báo, kéo ảnh");
         self.draw_toast(&ctx);
         crate::library::draw_drag_preview(self, &ctx);
         bpp_ui::widgets::window_resize_edges(ui);
 
         let actions = std::mem::take(&mut self.actions);
+        phase("thực hiện thao tác");
         for a in actions {
             self.apply(&ctx, a);
         }
+        phase("đồng bộ thiết lập in");
         self.sync_print_settings(&ctx);
+        crate::watchdog::frame_end();
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {

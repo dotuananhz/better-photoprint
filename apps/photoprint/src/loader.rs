@@ -14,18 +14,26 @@ pub enum Loaded {
 pub struct Loader {
     tx: Sender<Loaded>,
     rx: Receiver<Loaded>,
+    /// Pool riêng, chừa một nhân CPU cho giao diện khi đọc nhiều ảnh lớn cùng lúc.
+    pool: rayon::ThreadPool,
 }
 
 impl Loader {
     pub fn new() -> Self {
         let (tx, rx) = channel();
-        Self { tx, rx }
+        let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).saturating_sub(1).clamp(1, 6);
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .thread_name(|i| format!("doc-anh-{i}"))
+            .build()
+            .expect("tạo thread đọc ảnh");
+        Self { tx, rx, pool }
     }
 
     pub fn request(&self, ctx: &egui::Context, id: PhotoId, path: PathBuf) {
         let tx = self.tx.clone();
         let ctx = ctx.clone();
-        rayon::spawn(move || {
+        self.pool.spawn(move || {
             let msg = match bpp_imaging::load_with_thumbnail(&path, THUMB_SIDE) {
                 Ok(p) => {
                     let size = [p.thumb.width() as usize, p.thumb.height() as usize];
