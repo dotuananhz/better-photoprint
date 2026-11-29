@@ -15,6 +15,15 @@ use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::Graphics::Printing::*;
 use windows::Win32::Storage::Xps::*;
 
+/// Blocking error message box, usable before any window exists.
+pub fn show_error_box(title: &str, text: &str) {
+    use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK, MB_SETFOREGROUND};
+    let (title, text) = (wide(title), wide(text));
+    unsafe {
+        MessageBoxW(None, PCWSTR(text.as_ptr()), PCWSTR(title.as_ptr()), MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
+    }
+}
+
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }

@@ -108,6 +108,12 @@ impl std::fmt::Display for PrintError {
 
 impl std::error::Error for PrintError {}
 
+/// Show a blocking error message (a Windows message box; stderr elsewhere).
+/// Works before the app window exists, e.g. when the app cannot start.
+pub fn show_error_box(title: &str, text: &str) {
+    backend::show_error_box(title, text)
+}
+
 /// Installed printers, the default one first.
 pub fn list_printers() -> Result<Vec<PrinterInfo>, PrintError> {
     let mut list = backend::list_printers()?;

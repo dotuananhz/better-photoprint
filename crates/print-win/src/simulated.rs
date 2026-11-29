@@ -10,6 +10,10 @@ const NAME: &str = "Máy in giả lập (PNG)";
 const DPI: f32 = 150.0;
 const MARGIN_MM: f32 = 4.0;
 
+pub fn show_error_box(title: &str, text: &str) {
+    eprintln!("{title}: {text}");
+}
+
 pub fn list_printers() -> Result<Vec<PrinterInfo>, PrintError> {
     Ok(vec![PrinterInfo { name: NAME.into(), is_default: true }])
 }

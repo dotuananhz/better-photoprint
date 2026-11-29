@@ -11,17 +11,18 @@ mod loader;
 mod print_dialog;
 mod printing;
 mod settings;
+mod startup;
 mod toolbar;
 mod watchdog;
 
 fn main() -> eframe::Result {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
 
-    // BPP_RENDERER=glow uses OpenGL (useful in VMs without a GPU).
-    let renderer = match std::env::var("BPP_RENDERER").as_deref() {
-        Ok("glow") => eframe::Renderer::Glow,
-        _ => eframe::Renderer::Wgpu,
-    };
+    startup::install_panic_hook();
+    // wgpu (DirectX 12 / Vulkan) by default; OpenGL when forced with BPP_RENDERER=glow
+    // or after wgpu failed (see startup.rs).
+    let renderer = startup::renderer();
+    startup::log(&format!("starting Better PhotoPrint {} with {renderer:?}", about::version()));
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Better PhotoPrint")
@@ -36,5 +37,10 @@ fn main() -> eframe::Result {
         renderer,
         ..Default::default()
     };
-    eframe::run_native("Better PhotoPrint", options, Box::new(|cc| Ok(Box::new(app::App::new(cc)))))
+    match eframe::run_native("Better PhotoPrint", options, Box::new(|cc| Ok(Box::new(app::App::new(cc))))) {
+        Ok(()) => Ok(()),
+        // A fallback copy of the app with OpenGL took over.
+        Err(e) if startup::on_run_error(&e.to_string()) => Ok(()),
+        Err(e) => Err(e),
+    }
 }

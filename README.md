@@ -75,6 +75,7 @@ Before you print, the app warns you about:
 
 - **The preview and the print look different in size.** Make sure the printer's own settings ("Cài đặt khác") are not set to "fit to page" or a different paper size.
 - **The edges of my photos are cut off.** Increase the margin until no photo touches the red area, or turn on borderless printing in "Cài đặt khác" if your printer has it.
+- **The app does not open.** If your graphics card does not support DirectX 12 or Vulkan, the app switches to OpenGL by itself. If it still cannot start, it shows an error message, and what happened is saved to `%TEMP%\better-photoprint\startup.log`. Please attach this file when you report the problem.
 - **The app froze.** A log of what the app was doing is saved to `%TEMP%\better-photoprint\treo.log`. Please attach this file when you report the problem.
 
 Questions and bug reports are welcome on the [Issues page](https://github.com/dotuananhz/better-photoprint/issues).

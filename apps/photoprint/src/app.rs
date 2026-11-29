@@ -826,6 +826,7 @@ impl eframe::App for App {
         phase("đồng bộ thiết lập in");
         self.sync_print_settings(&ctx);
         crate::watchdog::frame_end();
+        crate::startup::mark_running();
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
