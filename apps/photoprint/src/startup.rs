@@ -1,28 +1,47 @@
-//! Startup safety net, so the app never fails silently (release builds have no console):
+//! Startup safety net, so the app never fails silently (release builds have no console).
 //!
-//! - every start, the renderer in use and any error are appended to
-//!   `%TEMP%\better-photoprint\startup.log`;
-//! - if the default renderer (wgpu: DirectX 12 / Vulkan) fails before the first frame,
-//!   by returning an error or by panicking, the app restarts itself once with the
-//!   OpenGL renderer (winit cannot create a second event loop in the same process);
-//! - if that fails too, or the UI thread panics later, a message box explains what happened.
+//! A normal launch is a small *launcher* process that starts the real app as a child
+//! process with one renderer, wgpu (DirectX 12 / Vulkan) or OpenGL, and waits for it:
+//!
+//! - if the child dies before it has run steadily for a couple of seconds, for any
+//!   reason, including a crash inside the graphics driver that no Rust code can catch,
+//!   the launcher tries the other renderer;
+//! - the renderer that runs steadily is remembered (`renderer.txt`) and tried first
+//!   next time, so a PC where DirectX 12 crashes goes straight to OpenGL;
+//! - if every renderer fails, or the app crashes later on, a message box says so.
+//!
+//! Every step is appended to `%TEMP%\better-photoprint\startup.log`.
+//! `BPP_RENDERER=glow|wgpu` runs the app directly with that renderer (no launcher).
 
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::OnceLock;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-/// `BPP_RENDERER=glow` forces OpenGL.
 const ENV_RENDERER: &str = "BPP_RENDERER";
-/// Set on the process restarted with OpenGL, so it never restarts again.
-const ENV_FALLBACK: &str = "BPP_RENDERER_FALLBACK";
+/// Set on the child process started by the launcher.
+const ENV_CHILD: &str = "BPP_CHILD";
+/// Testing only, see `mark_running`.
+const ENV_TEST_CRASH: &str = "BPP_TEST_CRASH";
+/// How long the app must keep drawing before its renderer counts as working.
+const STABLE_AFTER: Duration = Duration::from_secs(2);
 
-/// The first frame has been drawn: the renderer works.
-static RUNNING: AtomicBool = AtomicBool::new(false);
-static USING_GLOW: AtomicBool = AtomicBool::new(false);
+static IS_CHILD: AtomicBool = AtomicBool::new(false);
+/// This process is the launcher (only for labelling the log).
+static SUPERVISING: AtomicBool = AtomicBool::new(false);
+static RENDERER: OnceLock<&'static str> = OnceLock::new();
+static FIRST_FRAME: OnceLock<Instant> = OnceLock::new();
+static STABLE: AtomicBool = AtomicBool::new(false);
 
 pub fn log_path() -> PathBuf {
     std::env::temp_dir().join("better-photoprint").join("startup.log")
+}
+
+/// The remembered renderer, kept with the user's app data (not in %TEMP%).
+fn pref_path() -> PathBuf {
+    let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+    base.join("better-photoprint").join("renderer.txt")
 }
 
 /// Append a line to the startup log (and the normal log).
@@ -34,44 +53,113 @@ pub fn log(msg: &str) {
     }
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
         let secs = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        let _ = writeln!(f, "[{secs}] {msg}");
+        let who = if SUPERVISING.load(Ordering::Relaxed) { "launcher" } else { "app" };
+        let _ = writeln!(f, "[{secs}] {who} {}: {msg}", std::process::id());
     }
 }
 
-/// The renderer to start with: wgpu unless OpenGL is forced or this is the fallback run.
-pub fn renderer() -> eframe::Renderer {
-    let glow = std::env::var(ENV_RENDERER).as_deref() == Ok("glow") || std::env::var_os(ENV_FALLBACK).is_some();
-    USING_GLOW.store(glow, Ordering::Relaxed);
-    if glow {
+fn to_renderer(name: &str) -> eframe::Renderer {
+    if name == "glow" {
         eframe::Renderer::Glow
     } else {
         eframe::Renderer::Wgpu
     }
 }
 
-/// Called after every frame; the first call records that startup succeeded.
-pub fn mark_running() {
-    if !RUNNING.swap(true, Ordering::Relaxed) {
-        let r = if USING_GLOW.load(Ordering::Relaxed) { "OpenGL" } else { "wgpu" };
-        log(&format!("first frame drawn ({r})"));
+/// What `main` should do.
+pub enum Launch {
+    /// Run the app in this process with this renderer.
+    Run(eframe::Renderer),
+    /// This was the launcher; exit with this code.
+    Exit(i32),
+}
+
+pub fn launch() -> Launch {
+    let child = std::env::var_os(ENV_CHILD).is_some();
+    IS_CHILD.store(child, Ordering::Relaxed);
+    install_panic_hook();
+    if child {
+        bpp_print_win::suppress_crash_dialog();
     }
+    if let Ok(forced) = std::env::var(ENV_RENDERER) {
+        let name = if forced == "glow" { "glow" } else { "wgpu" };
+        let _ = RENDERER.set(name);
+        return Launch::Run(to_renderer(name));
+    }
+    Launch::Exit(supervise())
 }
 
-/// Whether a failure now should be retried with OpenGL.
-fn can_fall_back() -> bool {
-    !RUNNING.load(Ordering::Relaxed) && !USING_GLOW.load(Ordering::Relaxed)
+/// The launcher: run the app with each renderer in turn until one works.
+fn supervise() -> i32 {
+    SUPERVISING.store(true, Ordering::Relaxed);
+    let pref = std::fs::read_to_string(pref_path()).unwrap_or_default();
+    let order = if pref.trim() == "glow" { ["glow", "wgpu"] } else { ["wgpu", "glow"] };
+    let Ok(exe) = std::env::current_exe() else {
+        fatal("Không tìm thấy đường dẫn của chương trình.");
+        return 1;
+    };
+    for name in order {
+        let started = SystemTime::now();
+        log(&format!("starting the app with {name}"));
+        let status = std::process::Command::new(&exe)
+            .args(std::env::args_os().skip(1))
+            .env(ENV_RENDERER, name)
+            .env(ENV_CHILD, "1")
+            .status();
+        let status = match status {
+            Ok(s) => s,
+            Err(e) => {
+                log(&format!("could not start the app: {e}"));
+                continue;
+            }
+        };
+        if status.success() {
+            return 0;
+        }
+        let code = status.code().map(|c| format!("{:#010x}", c as u32)).unwrap_or_else(|| "?".into());
+        if became_stable(name, started) {
+            // It ran fine and then died: an app bug, not a renderer problem.
+            log(&format!("the app stopped unexpectedly (exit code {code})"));
+            fatal(&format!("Better PhotoPrint đã dừng đột ngột (mã lỗi {code})."));
+            return 1;
+        }
+        log(&format!("{name} failed during startup (exit code {code}), trying the next renderer"));
+    }
+    fatal("Không khởi động được giao diện với cả DirectX 12 / Vulkan và OpenGL.\nHãy thử cập nhật driver card đồ hoạ.");
+    1
 }
 
-/// Start a new copy of the app with OpenGL. Returns `true` if it was started.
-fn relaunch_with_glow(reason: &str) -> bool {
-    log(&format!("wgpu failed before the first frame ({reason}); restarting with OpenGL"));
-    let Ok(exe) = std::env::current_exe() else { return false };
-    std::process::Command::new(exe)
-        .args(std::env::args_os().skip(1))
-        .env(ENV_RENDERER, "glow")
-        .env(ENV_FALLBACK, "1")
-        .spawn()
-        .is_ok()
+/// Whether the child marked `name` as working after `since`.
+fn became_stable(name: &str, since: SystemTime) -> bool {
+    let path = pref_path();
+    let fresh = std::fs::metadata(&path).and_then(|m| m.modified()).is_ok_and(|t| t >= since);
+    fresh && std::fs::read_to_string(&path).is_ok_and(|s| s.trim() == name)
+}
+
+/// Called after every frame. The first frame is logged; after a couple of seconds of
+/// drawing, the renderer is remembered as working.
+pub fn mark_running() {
+    let first = *FIRST_FRAME.get_or_init(|| {
+        let name = RENDERER.get().copied().unwrap_or("?");
+        log(&format!("first frame drawn ({name})"));
+        // Testing only: BPP_TEST_CRASH=wgpu, glow or "wgpu,glow" kills the app right after its first
+        // frame, like a graphics-driver crash, to exercise the launcher's fallback.
+        if std::env::var(ENV_TEST_CRASH).is_ok_and(|v| v.split(',').any(|r| r.trim() == name)) {
+            log("test crash");
+            std::process::abort();
+        }
+        Instant::now()
+    });
+    if !STABLE.load(Ordering::Relaxed) && first.elapsed() >= STABLE_AFTER {
+        STABLE.store(true, Ordering::Relaxed);
+        let name = RENDERER.get().copied().unwrap_or("wgpu");
+        let path = pref_path();
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::write(&path, name);
+        log(&format!("{name} works, remembered for next time"));
+    }
 }
 
 /// Tell the user the app could not run, with the error and where the log is.
@@ -84,19 +172,18 @@ pub fn fatal(error: &str) {
     bpp_print_win::show_error_box("Better PhotoPrint", &text);
 }
 
-/// Handle the error eframe returned. Returns `true` if a fallback copy took over.
-pub fn on_run_error(error: &str) -> bool {
+/// eframe returned an error. Under the launcher it decides what to do next;
+/// when run directly, tell the user.
+pub fn on_run_error(error: &str) {
     log(&format!("eframe error: {error}"));
-    if can_fall_back() && relaunch_with_glow(error) {
-        return true;
+    if !IS_CHILD.load(Ordering::Relaxed) {
+        fatal(error);
     }
-    fatal(error);
-    false
 }
 
-/// Log every panic; a panic on the UI thread falls back to OpenGL before the first
-/// frame, and otherwise shows a message box. Background-thread panics are only logged.
-pub fn install_panic_hook() {
+/// Log every panic. When run directly (not under the launcher), a panic on the UI
+/// thread also shows a message box; under the launcher, the launcher reports it.
+fn install_panic_hook() {
     let default = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         let thread = std::thread::current();
@@ -110,10 +197,7 @@ pub fn install_panic_hook() {
         let at = info.location().map(|l| format!(" at {}:{}", l.file(), l.line())).unwrap_or_default();
         log(&format!("panic on thread '{name}': {msg}{at}"));
         default(info);
-        if name == "main" {
-            if can_fall_back() && relaunch_with_glow(&msg) {
-                std::process::exit(1);
-            }
+        if name == "main" && !IS_CHILD.load(Ordering::Relaxed) {
             fatal(&format!("{msg}{at}"));
         }
     }));

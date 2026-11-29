@@ -114,6 +114,11 @@ pub fn show_error_box(title: &str, text: &str) {
     backend::show_error_box(title, text)
 }
 
+/// Turn off Windows' crash dialog for this process (no-op elsewhere).
+pub fn suppress_crash_dialog() {
+    backend::suppress_crash_dialog()
+}
+
 /// Installed printers, the default one first.
 pub fn list_printers() -> Result<Vec<PrinterInfo>, PrintError> {
     let mut list = backend::list_printers()?;

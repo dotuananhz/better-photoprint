@@ -24,6 +24,15 @@ pub fn show_error_box(title: &str, text: &str) {
     }
 }
 
+/// No Windows "has stopped working" dialog if this process crashes: the launcher
+/// handles it, and the dialog would only delay the fallback.
+pub fn suppress_crash_dialog() {
+    use windows::Win32::System::Diagnostics::Debug::{SetErrorMode, SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX};
+    unsafe {
+        SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+    }
+}
+
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }

@@ -18,11 +18,13 @@ mod watchdog;
 fn main() -> eframe::Result {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
 
-    startup::install_panic_hook();
-    // wgpu (DirectX 12 / Vulkan) by default; OpenGL when forced with BPP_RENDERER=glow
-    // or after wgpu failed (see startup.rs).
-    let renderer = startup::renderer();
-    startup::log(&format!("starting Better PhotoPrint {} with {renderer:?}", about::version()));
+    // A normal launch only supervises: it runs the app as a child process with a
+    // renderer that works on this PC (see startup.rs).
+    let renderer = match startup::launch() {
+        startup::Launch::Run(r) => r,
+        startup::Launch::Exit(code) => std::process::exit(code),
+    };
+    startup::log(&format!("Better PhotoPrint {} running with {renderer:?}", about::version()));
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Better PhotoPrint")
@@ -37,10 +39,9 @@ fn main() -> eframe::Result {
         renderer,
         ..Default::default()
     };
-    match eframe::run_native("Better PhotoPrint", options, Box::new(|cc| Ok(Box::new(app::App::new(cc))))) {
-        Ok(()) => Ok(()),
-        // A fallback copy of the app with OpenGL took over.
-        Err(e) if startup::on_run_error(&e.to_string()) => Ok(()),
-        Err(e) => Err(e),
+    let result = eframe::run_native("Better PhotoPrint", options, Box::new(|cc| Ok(Box::new(app::App::new(cc)))));
+    if let Err(e) = &result {
+        startup::on_run_error(&e.to_string());
     }
+    result
 }

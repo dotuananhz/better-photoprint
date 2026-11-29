@@ -14,6 +14,8 @@ pub fn show_error_box(title: &str, text: &str) {
     eprintln!("{title}: {text}");
 }
 
+pub fn suppress_crash_dialog() {}
+
 pub fn list_printers() -> Result<Vec<PrinterInfo>, PrintError> {
     Ok(vec![PrinterInfo { name: NAME.into(), is_default: true }])
 }
