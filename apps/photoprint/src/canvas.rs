@@ -32,6 +32,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         .frame(egui::Frame::new().fill(p.muted))
         .show(ui, |ui| {
             let full = ui.max_rect();
+            app.canvas_rect = Some(full);
             let bar_h = 56.0;
             let area = Rect::from_min_max(full.min + vec2(24.0, 52.0), full.max - vec2(24.0, bar_h + 8.0));
             let (pw, ph) = app.doc.setup.page_size_mm();
@@ -290,11 +291,12 @@ fn draw_page_bar(app: &mut App, ui: &mut Ui, full: Rect) {
         });
 }
 
-/// Nút "Thông tin ứng dụng" ở góc phải dưới vùng trang.
+/// Nút "Thông tin ứng dụng" ở góc trái dưới vùng trang
+/// (góc phải dưới để dành cho thông báo).
 fn draw_about_button(app: &mut App, ui: &mut Ui, full: Rect) {
     let pal = theme::palette(ui.ctx());
     egui::Area::new(ui.scope_id().with("about-button"))
-        .fixed_pos(pos2(full.right() - 62.0, full.bottom() - 54.0))
+        .fixed_pos(pos2(full.left() + 24.0, full.bottom() - 54.0))
         .order(egui::Order::Middle)
         .show(ui.ctx(), |ui| {
             egui::Frame::new()

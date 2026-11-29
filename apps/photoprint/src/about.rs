@@ -8,7 +8,11 @@ use std::sync::mpsc::{channel, Receiver};
 
 pub const APP_NAME: &str = "Better PhotoPrint";
 pub const MAINTAINER: &str = "Do Tuan Anh";
-pub const COPYRIGHT: &str = "All rights reserved · Kahald Team";
+pub const COPYRIGHT: &str = "© Kahald Team";
+/// Mã nguồn mở, dùng miễn phí nhưng không được dùng vào mục đích thương mại.
+pub const LICENSE: &str = "PolyForm Noncommercial 1.0.0";
+pub const LICENSE_NOTE: &str = "Mã nguồn mở, miễn phí cho mục đích phi thương mại. Không được dùng để kinh doanh.";
+pub const LICENSE_URL: &str = "https://github.com/dotuananhz/better-photoprint/blob/main/LICENSE.md";
 pub const REPO: &str = "dotuananhz/better-photoprint";
 
 /// Phiên bản: lấy từ tag khi GitHub Actions build bản phát hành (BPP_VERSION),
@@ -87,6 +91,17 @@ fn body(app: &mut App, ui: &mut Ui) {
     ui.add_space(14.0);
     info_row(ui, "Người duy trì", MAINTAINER);
     info_row(ui, "Bản quyền", COPYRIGHT);
+    ui.horizontal(|ui| {
+        ui.set_min_height(28.0);
+        muted_text(ui, "Giấy phép");
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let link = ui.add(egui::Link::new(LICENSE)).on_hover_text("Xem toàn văn giấy phép");
+            if link.clicked() {
+                ui.ctx().open_url(egui::OpenUrl::new_tab(LICENSE_URL));
+            }
+        });
+    });
+    ui.add(egui::Label::new(RichText::new(LICENSE_NOTE).size(12.5).color(p.muted_foreground)).wrap());
     ui.add_space(10.0);
 
     // ---- cập nhật ----

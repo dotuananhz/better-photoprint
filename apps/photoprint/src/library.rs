@@ -123,7 +123,7 @@ fn photo_grid(app: &mut App, ui: &mut Ui) {
                     resp.on_hover_text(format!("Không đọc được ảnh: {err}"))
                 } else {
                     resp.on_hover_text(format!(
-                        "{}\n{} × {} px\nBấm để chọn (Shift: chọn một dãy) · kéo vào một ô để đặt ảnh",
+                        "{}\n{} × {} px\nKéo vào một ô để đặt ảnh",
                         ph.name, ph.width, ph.height
                     ))
                 };

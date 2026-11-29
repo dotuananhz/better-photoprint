@@ -79,7 +79,7 @@ fn settings_body(app: &mut App, ui: &mut Ui) {
         ui.add(bpp_ui::Tabs::new(&mut app.print.range_mode, &labels));
     });
     if app.print.range_mode == 2 {
-        row(ui, "", Some(&format!("ví dụ 1-3, 5 (có {total} trang)")), |ui| {
+        row(ui, "", Some(&format!("Ví dụ 1-3, 5 (có {total} trang)")), |ui| {
             let resp = ui.add(
                 bpp_ui::TextInput::new(&mut app.print.range_text).hint("1-3, 5").width(180.0),
             );

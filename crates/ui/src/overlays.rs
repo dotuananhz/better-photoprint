@@ -208,5 +208,11 @@ impl<'a> Dialog<'a> {
 /// thêm nút chính trước, rồi đến Huỷ.
 pub fn dialog_footer(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
     ui.add_space(16.0);
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), add);
+    // Chỉ cao đúng một hàng nút. `with_layout` sẽ chiếm hết chiều cao còn lại
+    // của hộp thoại (nhớ từ khung trước) và đặt nút ở giữa, tạo khoảng trống thừa.
+    ui.allocate_ui_with_layout(
+        vec2(ui.available_width(), 36.0),
+        egui::Layout::right_to_left(egui::Align::Center),
+        add,
+    );
 }

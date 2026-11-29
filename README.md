@@ -1,4 +1,4 @@
-# Better PhotoPrint
+﻿# Better PhotoPrint
 
 App Windows viết bằng Rust để xếp nhiều ảnh lên một tờ giấy (ví dụ 2 ảnh A5 trên một tờ A4) và in đúng kích thước thật, việc mà hộp thoại in ảnh của Windows 11 không làm được.
 
@@ -60,15 +60,17 @@ git tag v0.2.0
 git push origin v0.2.0
 ```
 
-Workflow `release.yml` build bản Windows với phiên bản lấy từ tag, nén thành `BetterPhotoPrint-v0.2.0-windows-x64.zip` và tạo GitHub Release. Nút ⓘ ở góc phải dưới app mở thông tin ứng dụng và kiểm tra bản mới trên trang Releases.
+Workflow `release.yml` build bản Windows với phiên bản lấy từ tag, nén thành `BetterPhotoPrint-v0.2.0-windows-x64.zip` và tạo GitHub Release. Nút ⓘ ở góc trái dưới app mở thông tin ứng dụng và kiểm tra bản mới trên trang Releases.
 
 ## Bản quyền
 
-© Kahald Team. All rights reserved. Người duy trì: Do Tuan Anh.
+© Kahald Team. Người duy trì: Do Tuan Anh.
+
+Mã nguồn mở theo giấy phép [PolyForm Noncommercial 1.0.0](LICENSE.md): ai cũng được xem, dùng, sửa và chia sẻ lại miễn phí cho mục đích **phi thương mại** (cá nhân, học tập, nghiên cứu, tổ chức từ thiện, trường học, cơ quan nhà nước…). **Không được** dùng phần mềm hay mã nguồn này để kinh doanh hoặc kiếm lợi nhuận. Muốn dùng thương mại, hãy liên hệ người duy trì.
 
 ## Chế độ demo (chụp màn hình tự động)
 
 ```powershell
-$env:BPP_DEMO="C:\anh-mau"; $env:BPP_SCREENSHOT="shot.png"; $env:BPP_SCENE="main"   # main | layout | cell | print | printjob | select | about | stress | empty
+$env:BPP_DEMO="C:\anh-mau"; $env:BPP_SCREENSHOT="shot.png"; $env:BPP_SCENE="main"   # main | layout | cell | print | printjob | select | about | toast | stress | empty
 cargo run -p better-photoprint
 ```

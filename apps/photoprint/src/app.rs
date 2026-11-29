@@ -97,6 +97,8 @@ pub struct App {
     pub worker: PrintWorker,
     pub layout_ui: LayoutUi,
     toast: Option<(String, Instant)>,
+    /// Vùng trang ở giữa cửa sổ (khung hình trước), để đặt thông báo ở góc phải dưới.
+    pub canvas_rect: Option<egui::Rect>,
     pub hwnd: isize,
     actions: Vec<Action>,
     demo: Option<crate::app::Demo>,
@@ -165,6 +167,7 @@ impl App {
             worker,
             layout_ui: LayoutUi { custom_rows: 2, custom_cols: 2, apply_all: true },
             toast: None,
+            canvas_rect: None,
             hwnd: window_handle(cc),
             actions: Vec::new(),
             demo: None,
@@ -613,17 +616,26 @@ impl App {
         }
         ctx.request_repaint_after(Duration::from_millis(250));
         let p = theme::palette(ctx);
+        // Góc phải dưới vùng trang, ngang hàng với thanh chuyển trang.
+        let corner = match self.canvas_rect {
+            Some(r) => egui::pos2(r.right() - 24.0, r.bottom() - 14.0),
+            None => ctx.content_rect().right_bottom() - egui::vec2(24.0, 14.0),
+        };
         egui::Area::new(egui::Id::unique("toast"))
-            .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -72.0])
+            .pivot(egui::Align2::RIGHT_BOTTOM)
+            .fixed_pos(corner)
             .order(egui::Order::Foreground)
             .interactable(false)
             .show(ctx, |ui| {
                 egui::Frame::new()
                     .fill(p.foreground)
                     .corner_radius(8)
-                    .inner_margin(egui::Margin::symmetric(14, 9))
+                    .inner_margin(egui::Margin::symmetric(14, 10))
                     .show(ui, |ui| {
-                        ui.label(egui::RichText::new(text.as_str()).color(p.background).size(13.0));
+                        // Chữ dài thì xuống dòng ở 380 px, không bị bóp thành cột hẹp.
+                        let galley = egui::WidgetText::from(egui::RichText::new(text.as_str()).color(p.background).size(13.0))
+                            .into_galley(ui, Some(egui::TextWrapMode::Wrap), 380.0, egui::TextStyle::Body);
+                        ui.add(egui::Label::new(galley));
                     });
             });
     }
@@ -660,6 +672,9 @@ impl App {
                         self.actions.push(Action::OpenPrint);
                         self.print.range_mode = 2;
                         self.print.range_text = "1-2, 4".into();
+                    }
+                    if demo.scene == "toast" {
+                        self.toast = Some(("Đã gửi 1 trang tới HP Smart Tank 580-590 series [FCA4BA]".into(), Instant::now()));
                     }
                     if demo.scene == "about" {
                         self.about.open = true;
