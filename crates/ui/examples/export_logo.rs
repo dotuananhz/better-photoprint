@@ -8,11 +8,10 @@ use bpp_ui::icons::{app_logo_rgba, logo_colors};
 use std::io::Cursor;
 use std::path::PathBuf;
 
-const TILE: [u8; 3] = [24, 24, 27];
 const ICO_SIZES: [u32; 7] = [16, 24, 32, 48, 64, 128, 256];
 
 fn png(px: u32) -> Vec<u8> {
-    let rgba = app_logo_rgba(px, logo_colors(TILE)).expect("render logo");
+    let rgba = app_logo_rgba(px, logo_colors()).expect("render logo");
     let img = image::RgbaImage::from_raw(px, px, rgba).expect("logo buffer size");
     let mut out = Cursor::new(Vec::new());
     img.write_to(&mut out, image::ImageFormat::Png).expect("encode png");

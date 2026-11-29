@@ -36,8 +36,6 @@ pub struct Palette {
     /// Popup and dialog background.
     pub popover: Color32,
     pub card: Color32,
-    /// Background of the app logo tile (the icon on it is white).
-    pub brand: Color32,
     /// Warning box: background, border and text.
     pub warning_bg: Color32,
     pub warning_border: Color32,
@@ -66,7 +64,6 @@ impl Palette {
         ring: rgb(113, 113, 122),
         popover: rgb(255, 255, 255),
         card: rgb(255, 255, 255),
-        brand: rgb(24, 24, 27),
         warning_bg: rgb(255, 251, 235),
         warning_border: rgb(253, 230, 138),
         warning_fg: rgb(146, 64, 14),
@@ -89,7 +86,6 @@ impl Palette {
         ring: rgb(161, 161, 170),
         popover: rgb(28, 28, 31),
         card: rgb(28, 28, 31),
-        brand: rgb(63, 63, 70),
         warning_bg: rgb(48, 36, 14),
         warning_border: rgb(120, 85, 20),
         warning_fg: rgb(252, 211, 77),

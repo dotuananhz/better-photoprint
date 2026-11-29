@@ -91,12 +91,13 @@ pub fn paint_icon(painter: &egui::Painter, rect: Rect, icon: &Icon, color: Color
 
 pub use svg::LogoColors;
 
-/// Accent of the logo's "B" badge.
-pub const LOGO_ACCENT: [u8; 3] = [37, 99, 235];
+/// The logo's blue: the tile and the letter "B".
+pub const LOGO_BLUE: [u8; 3] = [14, 165, 233];
 
-/// Logo colors on a tile of color `tile` (graphite for the window icon).
-pub fn logo_colors(tile: [u8; 3]) -> LogoColors {
-    LogoColors { tile, ink: [255, 255, 255], badge: LOGO_ACCENT, letter: [255, 255, 255] }
+/// Logo colors: blue tile, white printer, white badge with a blue "B".
+/// The same in light and dark mode.
+pub fn logo_colors() -> LogoColors {
+    LogoColors { tile: LOGO_BLUE, ink: [255, 255, 255], badge: [255, 255, 255], letter: LOGO_BLUE }
 }
 
 /// The app logo as RGBA, `px` × `px` (window icon, PNG/ICO export).
@@ -106,20 +107,20 @@ pub fn app_logo_rgba(px: u32, colors: LogoColors) -> Option<Vec<u8>> {
     Some(svg::unpremultiplied_rgba(&pixmap))
 }
 
-/// Window / taskbar icon: the logo on its graphite tile.
+/// Window / taskbar icon.
 pub fn app_icon_data(px: u32) -> Option<egui::IconData> {
-    let rgba = app_logo_rgba(px, logo_colors([24, 24, 27]))?;
+    let rgba = app_logo_rgba(px, logo_colors())?;
     Some(egui::IconData { rgba, width: px, height: px })
 }
 
 type LogoCache = Arc<Mutex<HashMap<(u32, LogoColors), Option<TextureHandle>>>>;
 
-/// Logo drawn in the UI (toolbar, About dialog), on a tile of color `tile`.
-pub fn paint_logo(painter: &egui::Painter, rect: Rect, tile: Color32) {
+/// Logo drawn in the UI (toolbar, About dialog).
+pub fn paint_logo(painter: &egui::Painter, rect: Rect) {
     let ctx = painter.ctx();
     let side = rect.width().min(rect.height());
     let px = (side * ctx.pixels_per_point()).round().max(1.0) as u32;
-    let colors = logo_colors([tile.r(), tile.g(), tile.b()]);
+    let colors = logo_colors();
     let cache: LogoCache = ctx.data_mut(|d| d.get_temp_mut_or_default::<LogoCache>(egui::Id::unique("bpp-ui-logo-cache")).clone());
     let tex = {
         let mut map = cache.lock().unwrap_or_else(|e| e.into_inner());
