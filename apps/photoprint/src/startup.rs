@@ -11,6 +11,7 @@
 //! - if every renderer fails, or the app crashes later on, a message box says so.
 //!
 //! Every step is appended to `%TEMP%\better-photoprint\startup.log`.
+//! The launcher only runs on Windows; elsewhere the app starts directly with wgpu.
 //! `BPP_RENDERER=glow|wgpu` runs the app directly with that renderer (no launcher).
 
 use std::io::Write;
@@ -85,6 +86,13 @@ pub fn launch() -> Launch {
         let name = if forced == "glow" { "glow" } else { "wgpu" };
         let _ = RENDERER.set(name);
         return Launch::Run(to_renderer(name));
+    }
+    // The launcher guards against Windows graphics drivers that crash. On macOS
+    // wgpu runs on Metal, which every supported Mac has: run the app directly
+    // (a second process would also confuse the Dock and window activation).
+    if !cfg!(windows) {
+        let _ = RENDERER.set("wgpu");
+        return Launch::Run(eframe::Renderer::Wgpu);
     }
     Launch::Exit(supervise())
 }

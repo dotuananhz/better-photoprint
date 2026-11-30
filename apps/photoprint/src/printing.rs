@@ -24,6 +24,7 @@ pub struct MetricsKey {
     pub orientation: bpp_core::Orientation,
     pub driver: Option<Vec<u8>>,
     pub keep_driver_paper: bool,
+    pub borderless: bool,
 }
 
 impl MetricsKey {
@@ -34,6 +35,7 @@ impl MetricsKey {
             orientation: s.orientation,
             driver: s.driver_devmode.clone(),
             keep_driver_paper: s.keep_driver_paper,
+            borderless: s.borderless,
         }
     }
 }
@@ -69,7 +71,7 @@ impl PrintWorker {
         std::thread::spawn(move || {
             let key = MetricsKey::of(&settings);
             let result = bpp_print_win::page_metrics(&settings)
-                .map(|m| (m, bpp_print_win::capabilities(&settings.printer)));
+                .map(|m| (m, bpp_print_win::capabilities(&settings)));
             let _ = tx.send(PrintMsg::Metrics { key, result });
             ctx.request_repaint();
         });

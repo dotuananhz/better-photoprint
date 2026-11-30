@@ -380,7 +380,7 @@ impl App {
                         self.photo_sel.remove(id);
                     }
                     self.selected = self.selected.filter(|r| r.page < self.doc.pages.len());
-                    self.toast(format!("Đã xoá {} ảnh · Ctrl+Z để hoàn tác", ids.len()));
+                    self.toast(format!("Đã xoá {} ảnh · {} để hoàn tác", ids.len(), crate::toolbar::shortcut("Z")));
                 }
             }
             ClickPhoto(id, ctrl, shift, visible) => {
@@ -561,8 +561,10 @@ impl App {
                     match r {
                         Ok(n) => {
                             self.print.open = false;
-                            let msg = if cfg!(windows) {
-                                format!("Đã gửi {n} trang tới {}", self.print.settings.printer)
+                            let msg = if !bpp_print_win::SIMULATED {
+                                let printer = &self.print.settings.printer;
+                                let label = self.printers.iter().find(|p| &p.name == printer).map_or(printer, |p| &p.label);
+                                format!("Đã gửi {n} trang tới {label}")
                             } else {
                                 format!(
                                     "Đã ghi {n} trang PNG vào {}",
@@ -816,7 +818,10 @@ impl eframe::App for App {
         phase("thông báo, kéo ảnh");
         self.draw_toast(&ctx);
         crate::library::draw_drag_preview(self, &ctx);
-        bpp_ui::widgets::window_resize_edges(ui);
+        // macOS keeps its native window frame, which already resizes.
+        if !cfg!(target_os = "macos") {
+            bpp_ui::widgets::window_resize_edges(ui);
+        }
 
         let actions = std::mem::take(&mut self.actions);
         phase("thực hiện thao tác");

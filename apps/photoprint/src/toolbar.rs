@@ -8,6 +8,8 @@ use egui::{Align, Layout, Rect, Ui};
 
 /// Toolbar height (it is also the window's title bar).
 const BAR_HEIGHT: f32 = 52.0;
+/// Room for macOS's close / minimize / zoom buttons at the left of the toolbar.
+const MAC_TRAFFIC_LIGHTS: f32 = 68.0;
 
 const MARGINS: [f32; 5] = [0.0, 3.0, 5.0, 8.0, 10.0];
 const GAPS: [f32; 5] = [0.0, 2.0, 3.0, 5.0, 10.0];
@@ -28,6 +30,10 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             window_drag_area(ui, bar);
             ui.horizontal_centered(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
+                let fullscreen = ui.ctx().input(|i| i.viewport().fullscreen.unwrap_or(false));
+                if cfg!(target_os = "macos") && !fullscreen {
+                    ui.add_space(MAC_TRAFFIC_LIGHTS);
+                }
                 let (logo, _) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::hover());
                 icons::paint_logo(ui.painter(), logo);
                 paper_controls(app, ui);
@@ -37,21 +43,25 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 spacing_controls(app, ui);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 0.0;
-                    window_controls(ui, BAR_HEIGHT);
+                    if cfg!(target_os = "macos") {
+                        ui.add_space(4.0);
+                    } else {
+                        window_controls(ui, BAR_HEIGHT);
+                    }
                     ui.add_space(8.0);
                     ui.spacing_mut().item_spacing.x = 8.0;
                     let pages = app.doc.printable_pages().len();
-                    let tip = if pages > 0 { format!("In {pages} trang (Ctrl+P)") } else { "In (Ctrl+P)".to_string() };
+                    let tip = if pages > 0 { format!("In {pages} trang ({})", shortcut("P")) } else { format!("In ({})", shortcut("P")) };
                     if bpp_ui::tooltip(ui.add(Button::new("In").icon(icons::PRINTER)), &tip).clicked() {
                         app.push(Action::OpenPrint);
                     }
                     ui.add_enabled_ui(app.can_redo(), |ui| {
-                        if icon_button(ui, icons::REDO_2, "Làm lại (Ctrl+Y)").clicked() {
+                        if icon_button(ui, icons::REDO_2, &format!("Làm lại ({})", if cfg!(target_os = "macos") { "⇧⌘Z".into() } else { shortcut("Y") })).clicked() {
                             app.push(Action::Redo);
                         }
                     });
                     ui.add_enabled_ui(app.can_undo(), |ui| {
-                        if icon_button(ui, icons::UNDO_2, "Hoàn tác (Ctrl+Z)").clicked() {
+                        if icon_button(ui, icons::UNDO_2, &format!("Hoàn tác ({})", shortcut("Z"))).clicked() {
                             app.push(Action::Undo);
                         }
                     });
@@ -101,6 +111,11 @@ fn spacing_controls(app: &mut App, ui: &mut Ui) {
             resp.on_disabled_hover_text("Chia trang thành nhiều ô để chỉnh khoảng cách giữa các ô");
         }
     });
+}
+
+/// How a Ctrl/Cmd shortcut is written on this platform: "Ctrl+P" or "⌘P".
+pub fn shortcut(key: &str) -> String {
+    if cfg!(target_os = "macos") { format!("⌘{key}") } else { format!("Ctrl+{key}") }
 }
 
 /// Label in front of each picker on the toolbar.

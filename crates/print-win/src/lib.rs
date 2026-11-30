@@ -1,7 +1,8 @@
 //! Printing.
 //!
-//! On Windows this uses Win32 GDI (see `gdi.rs`). Elsewhere there is a simulated
-//! printer for development: each page is written as a PNG file.
+//! On Windows this uses Win32 GDI (see `gdi.rs`). On macOS it sends a PDF of
+//! the pages to CUPS, the macOS printing system (see `cups.rs`). Elsewhere there
+//! is a simulated printer for development: each page is written as a PNG file.
 
 use bpp_core::{Orientation, PaperSize, RectMm};
 use image::RgbImage;
@@ -13,17 +14,36 @@ mod gdi;
 #[cfg(windows)]
 use gdi as backend;
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+mod cups;
+#[cfg(target_os = "macos")]
+use cups as backend;
+
+#[cfg(any(target_os = "macos", test))]
+mod pdf;
+
+#[cfg(not(any(windows, target_os = "macos")))]
 mod simulated;
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 use simulated as backend;
+
+/// The printer driver has its own settings dialog ([`edit_driver_settings`]).
+/// On macOS the dialog's useful parts (paper type, borderless) are in the app instead.
+pub const HAS_DRIVER_DIALOG: bool = cfg!(windows);
+
+/// Printing only writes PNG files (no real printing on this platform).
+pub const SIMULATED: bool = cfg!(not(any(windows, target_os = "macos")));
 
 /// Highest resolution the app renders itself; above it, GDI does the scaling.
 pub const MAX_RENDER_DPI: f32 = 600.0;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PrinterInfo {
+    /// The name the system knows the printer by (the CUPS queue name on macOS).
     pub name: String,
+    /// The name to show the user.
+    pub label: String,
     pub is_default: bool,
 }
 
@@ -42,6 +62,11 @@ pub struct PrintSettings {
     pub driver_devmode: Option<Vec<u8>>,
     /// Keep the driver's paper code (e.g. "A4 borderless") instead of the standard one.
     pub keep_driver_paper: bool,
+    /// Print to the edge of the paper, when the printer can (macOS; on Windows
+    /// borderless is chosen in the driver dialog).
+    pub borderless: bool,
+    /// Paper type, one of [`Capabilities::media_types`] (macOS).
+    pub media_type: Option<String>,
 }
 
 impl PrintSettings {
@@ -56,6 +81,8 @@ impl PrintSettings {
             color: true,
             driver_devmode: None,
             keep_driver_paper: false,
+            borderless: false,
+            media_type: None,
         }
     }
 }
@@ -72,9 +99,13 @@ pub struct PageMetrics {
     pub printable: RectMm,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Capabilities {
     pub duplex: bool,
+    /// Can print without margins on this paper size (only reported on macOS).
+    pub borderless: bool,
+    /// Paper types the printer offers: (value, name to show). Only on macOS.
+    pub media_types: Vec<(String, String)>,
 }
 
 /// A photo to print: its position on the page (mm) and a function that renders an
@@ -92,6 +123,8 @@ pub enum PrintError {
     NoPrinter,
     Cancelled,
     Win32(String),
+    /// An error from CUPS, the macOS printing system.
+    Cups(String),
     Other(String),
 }
 
@@ -101,6 +134,7 @@ impl std::fmt::Display for PrintError {
             PrintError::NoPrinter => f.write_str("Không tìm thấy máy in"),
             PrintError::Cancelled => f.write_str("Đã huỷ lệnh in"),
             PrintError::Win32(s) => write!(f, "Lỗi Windows: {s}"),
+            PrintError::Cups(s) => write!(f, "Lỗi hệ thống in: {s}"),
             PrintError::Other(s) => f.write_str(s),
         }
     }
@@ -108,7 +142,7 @@ impl std::fmt::Display for PrintError {
 
 impl std::error::Error for PrintError {}
 
-/// Show a blocking error message (a Windows message box; stderr elsewhere).
+/// Show a blocking error message (a message box on Windows and macOS; stderr elsewhere).
 /// Works before the app window exists, e.g. when the app cannot start.
 pub fn show_error_box(title: &str, text: &str) {
     backend::show_error_box(title, text)
@@ -126,8 +160,9 @@ pub fn list_printers() -> Result<Vec<PrinterInfo>, PrintError> {
     Ok(list)
 }
 
-pub fn capabilities(printer: &str) -> Capabilities {
-    backend::capabilities(printer)
+/// What the printer can do with these settings (paper size matters for borderless).
+pub fn capabilities(settings: &PrintSettings) -> Capabilities {
+    backend::capabilities(settings)
 }
 
 pub fn page_metrics(settings: &PrintSettings) -> Result<PageMetrics, PrintError> {

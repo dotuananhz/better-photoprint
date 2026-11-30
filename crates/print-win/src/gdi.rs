@@ -73,7 +73,7 @@ pub fn list_printers() -> Result<Vec<PrinterInfo>, PrintError> {
         .map(|i| {
             let name = from_wide(i.pPrinterName);
             let is_default = default.as_deref() == Some(name.as_str());
-            PrinterInfo { name, is_default }
+            PrinterInfo { label: name.clone(), name, is_default }
         })
         .collect())
 }
@@ -91,10 +91,11 @@ fn default_printer() -> Option<String> {
     ok.as_bool().then(|| String::from_utf16_lossy(&buf[..(len as usize).saturating_sub(1)]))
 }
 
-pub fn capabilities(printer: &str) -> Capabilities {
-    let name = wide(printer);
+pub fn capabilities(s: &PrintSettings) -> Capabilities {
+    let name = wide(&s.printer);
     let duplex = unsafe { DeviceCapabilitiesW(PCWSTR(name.as_ptr()), PCWSTR::null(), DC_DUPLEX, None, None) };
-    Capabilities { duplex: duplex == 1 }
+    // Borderless and paper type are chosen in the driver's own dialog on Windows.
+    Capabilities { duplex: duplex == 1, ..Default::default() }
 }
 
 // ---- DEVMODE --------------------------------------------------------------

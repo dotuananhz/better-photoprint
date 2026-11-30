@@ -1,4 +1,4 @@
-//! Simulated printer for non-Windows machines: writes each page as a PNG at
+//! Simulated printer for other systems (Linux): writes each page as a PNG at
 //! 150 DPI in the temp folder, to check layouts during development.
 
 use crate::{Capabilities, PageMetrics, PrintError, PrintPage, PrintSettings, PrinterInfo};
@@ -17,11 +17,11 @@ pub fn show_error_box(title: &str, text: &str) {
 pub fn suppress_crash_dialog() {}
 
 pub fn list_printers() -> Result<Vec<PrinterInfo>, PrintError> {
-    Ok(vec![PrinterInfo { name: NAME.into(), is_default: true }])
+    Ok(vec![PrinterInfo { name: NAME.into(), label: NAME.into(), is_default: true }])
 }
 
-pub fn capabilities(_printer: &str) -> Capabilities {
-    Capabilities { duplex: true }
+pub fn capabilities(_s: &PrintSettings) -> Capabilities {
+    Capabilities { duplex: true, ..Default::default() }
 }
 
 pub fn page_metrics(s: &PrintSettings) -> Result<PageMetrics, PrintError> {

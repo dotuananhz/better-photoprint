@@ -61,7 +61,7 @@ fn settings_body(app: &mut App, ui: &mut Ui) {
         let names: Vec<String> = app
             .printers
             .iter()
-            .map(|p| if p.is_default { format!("{} (mặc định)", p.name) } else { p.name.clone() })
+            .map(|p| if p.is_default { format!("{} (mặc định)", p.label) } else { p.label.clone() })
             .collect();
         let refs: Vec<&str> = names.iter().map(|s| s.as_str()).collect();
         let mut idx = app.print.printer_idx;
@@ -71,6 +71,7 @@ fn settings_body(app: &mut App, ui: &mut Ui) {
                 app.print.settings.printer = app.printers[idx].name.clone();
                 app.print.settings.driver_devmode = None;
                 app.print.settings.keep_driver_paper = false;
+                app.print.settings.media_type = None;
             }
         });
     }
@@ -126,7 +127,7 @@ fn settings_body(app: &mut App, ui: &mut Ui) {
         ui.add(Switch::new(&mut app.print.settings.high_quality));
     });
 
-    let caps = app.print.metrics.as_ref().map(|(_, _, c)| *c).unwrap_or_default();
+    let caps = app.print.metrics.as_ref().map(|(_, _, c)| c.clone()).unwrap_or_default();
     let duplex_hint = if caps.duplex { "(lật theo cạnh dài)" } else { "(máy in không hỗ trợ)" };
     row(ui, "In 2 mặt", Some(duplex_hint), |ui| {
         ui.add_enabled(caps.duplex, Switch::new(&mut app.print.settings.duplex));
@@ -135,19 +136,24 @@ fn settings_body(app: &mut App, ui: &mut Ui) {
         app.print.settings.duplex = false;
     }
 
-    row(ui, "Cài đặt khác", Some("(loại giấy, không viền…)"), |ui| {
-        let enabled = !app.print.settings.printer.is_empty();
-        let btn = Button::new("").icon(icons::SETTINGS_2).size(bpp_ui::ButtonSize::Icon).variant(ButtonVariant::Outline);
-        let resp = ui.add_enabled(enabled, btn);
-        if bpp_ui::tooltip(resp, "Mở thuộc tính máy in: loại giấy, in không viền và các thiết lập riêng của máy").clicked() {
-            match bpp_print_win::edit_driver_settings(app.hwnd, &mut app.print.settings) {
-                Ok(true) => app.toast("Đã lưu thiết lập của máy in"),
-                Ok(false) => {}
-                Err(e) => app.print.error = Some(e.to_string()),
+    if bpp_print_win::HAS_DRIVER_DIALOG {
+        row(ui, "Cài đặt khác", Some("(loại giấy, không viền…)"), |ui| {
+            let enabled = !app.print.settings.printer.is_empty();
+            let btn = Button::new("").icon(icons::SETTINGS_2).size(bpp_ui::ButtonSize::Icon).variant(ButtonVariant::Outline);
+            let resp = ui.add_enabled(enabled, btn);
+            if bpp_ui::tooltip(resp, "Mở thuộc tính máy in: loại giấy, in không viền và các thiết lập riêng của máy").clicked() {
+                match bpp_print_win::edit_driver_settings(app.hwnd, &mut app.print.settings) {
+                    Ok(true) => app.toast("Đã lưu thiết lập của máy in"),
+                    Ok(false) => {}
+                    Err(e) => app.print.error = Some(e.to_string()),
+                }
+                app.sync_print_settings(&ctx);
             }
-            app.sync_print_settings(&ctx);
-        }
-    });
+        });
+    } else {
+        // macOS: no driver dialog, so the paper type and borderless printing are here.
+        paper_options(app, ui, &caps);
+    }
 
     // ---- warnings ----
     ui.add_space(6.0);
@@ -198,6 +204,35 @@ fn settings_body(app: &mut App, ui: &mut Ui) {
             app.print.open = false;
         }
     });
+}
+
+/// Paper type and borderless printing, for printers without a driver dialog (macOS).
+fn paper_options(app: &mut App, ui: &mut Ui, caps: &bpp_print_win::Capabilities) {
+    let ctx = ui.ctx().clone();
+    if !caps.media_types.is_empty() {
+        let mut labels = vec!["Mặc định của máy in"];
+        labels.extend(caps.media_types.iter().map(|(_, label)| label.as_str()));
+        let current = app.print.settings.media_type.as_deref();
+        let mut idx = current.and_then(|t| caps.media_types.iter().position(|(k, _)| k == t)).map_or(0, |i| i + 1);
+        row(ui, "Loại giấy", None, |ui| {
+            if ui.add(Select::new("media-type", &mut idx, &labels).width(240.0)).changed() {
+                app.print.settings.media_type = idx.checked_sub(1).map(|i| caps.media_types[i].0.clone());
+            }
+        });
+    }
+    let hint = if caps.borderless { "(ảnh in sát mép giấy)" } else { "(máy in không hỗ trợ khổ này)" };
+    row(ui, "In không viền", Some(hint), |ui| {
+        if ui.add_enabled(caps.borderless, Switch::new(&mut app.print.settings.borderless)).changed() {
+            app.sync_print_settings(&ctx);
+        }
+    });
+    // Turn it off when the printer cannot do it (once measured for these very settings).
+    let key = crate::printing::MetricsKey::of(&app.print.settings);
+    let measured = app.print.metrics.as_ref().is_some_and(|(k, ..)| *k == key);
+    if measured && !caps.borderless && app.print.settings.borderless {
+        app.print.settings.borderless = false;
+        app.sync_print_settings(&ctx);
+    }
 }
 
 fn printing_body(app: &mut App, ui: &mut Ui) {
@@ -253,9 +288,10 @@ fn warnings(app: &App) -> Vec<Warning> {
             // First in the list: it has a fix button and must not hide behind DPI warnings.
             out.insert(0, (
                 format!(
-                    "Máy in không in được sát mép (~{} mm). Phần ảnh nằm trong vùng đỏ sẽ bị mất; đặt lề {} mm để giữ trọn ảnh, hoặc bật in không viền trong Cài đặt khác.",
+                    "Máy in không in được sát mép (~{} mm). Phần ảnh nằm trong vùng đỏ sẽ bị mất; đặt lề {} mm để giữ trọn ảnh, hoặc bật in không viền {}.",
                     fmt_mm(need),
-                    fmt_mm(need)
+                    fmt_mm(need),
+                    if bpp_print_win::HAS_DRIVER_DIALOG { "trong Cài đặt khác" } else { "ở trên" }
                 ),
                 Some((format!("Đặt lề {} mm", fmt_mm(need)), Action::SetMargin(need))),
             ));

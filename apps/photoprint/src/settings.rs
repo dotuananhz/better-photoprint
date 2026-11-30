@@ -17,7 +17,7 @@ pub struct Settings {
     pub theme: ThemeMode,
 }
 
-/// Light, dark, or follow the Windows setting.
+/// Light, dark, or follow the system setting.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ThemeMode {
     #[default]

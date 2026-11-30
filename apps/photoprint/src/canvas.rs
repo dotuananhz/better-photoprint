@@ -351,7 +351,7 @@ fn theme_switch(app: &mut App, ui: &mut Ui) {
     let options = [
         (ThemeMode::Light, icons::SUN, "Giao diện sáng"),
         (ThemeMode::Dark, icons::MOON, "Giao diện tối"),
-        (ThemeMode::System, icons::MONITOR, "Theo cài đặt của Windows"),
+        (ThemeMode::System, icons::MONITOR, if cfg!(target_os = "macos") { "Theo cài đặt của macOS" } else { "Theo cài đặt của Windows" }),
     ];
     for (mode, icon, hint) in options {
         let selected = app.theme_mode == mode;

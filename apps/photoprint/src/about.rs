@@ -152,7 +152,7 @@ fn info_row(ui: &mut Ui, label: &str, value: &str) {
     });
 }
 
-/// Ask GitHub for the latest release. Uses the `curl` that ships with Windows 10/11
+/// Ask GitHub for the latest release. Uses the `curl` that ships with Windows 10/11 and macOS
 /// so the app does not pull in an HTTP and TLS stack.
 fn check_latest() -> UpdateState {
     let url = format!("https://api.github.com/repos/{REPO}/releases/latest");

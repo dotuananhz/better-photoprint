@@ -25,17 +25,23 @@ fn main() -> eframe::Result {
         startup::Launch::Exit(code) => std::process::exit(code),
     };
     startup::log(&format!("Better PhotoPrint {} running with {renderer:?}", about::version()));
+    let viewport = egui::ViewportBuilder::default()
+        .with_title("Better PhotoPrint")
+        .with_inner_size([1280.0, 800.0])
+        .with_min_inner_size([1240.0, 640.0])
+        .with_drag_and_drop(true)
+        .with_resizable(true)
+        .with_icon(std::sync::Arc::new(bpp_ui::icons::app_icon_data(256).unwrap_or_default()));
+    // No system title bar: the toolbar sits at the top edge. On Windows it has its
+    // own minimize / maximize / close buttons; on macOS the window keeps its native
+    // traffic-light buttons, drawn over the left end of the toolbar.
+    let viewport = if cfg!(target_os = "macos") {
+        viewport.with_fullsize_content_view(true).with_titlebar_shown(false).with_title_shown(false)
+    } else {
+        viewport.with_decorations(false)
+    };
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title("Better PhotoPrint")
-            .with_inner_size([1280.0, 800.0])
-            .with_min_inner_size([1240.0, 640.0])
-            .with_drag_and_drop(true)
-            // No Windows title bar: the toolbar sits at the top edge
-            // and has its own minimize / maximize / close buttons.
-            .with_decorations(false)
-            .with_resizable(true)
-            .with_icon(std::sync::Arc::new(bpp_ui::icons::app_icon_data(256).unwrap_or_default())),
+        viewport,
         renderer,
         ..Default::default()
     };
