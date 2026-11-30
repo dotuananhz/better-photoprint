@@ -1,10 +1,10 @@
 # Contributing to Better PhotoPrint
 
-Better PhotoPrint is a Windows app written in Rust with [egui](https://github.com/emilk/egui).
+Better PhotoPrint is a Windows and macOS app written in Rust with [egui](https://github.com/emilk/egui).
 
 ## Build and run
 
-You need stable Rust (1.95 or newer) and the MSVC build tools (Visual Studio Build Tools, "Desktop development with C++" workload).
+You need stable Rust (1.95 or newer). On Windows you also need the MSVC build tools (Visual Studio Build Tools, "Desktop development with C++" workload); on macOS, the Xcode Command Line Tools (`xcode-select --install`).
 
 ```powershell
 cargo run --release -p better-photoprint   # the app
@@ -13,7 +13,27 @@ cargo test --workspace                     # tests
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
-The program is `target\release\better-photoprint.exe` and needs nothing else to run.
+The program is `target\release\better-photoprint.exe` (`target/release/better-photoprint` on macOS) and needs nothing else to run.
+
+### Printing on macOS
+
+On macOS the app prints through CUPS, the system's printing service: every page becomes a PDF at the exact paper size and is sent with scaling turned off, so photos come out at their true size. The printable area, borderless support and paper types come from the printer through CUPS, and appear in the print dialog ("Loại giấy", "In không viền") instead of the Windows driver dialog.
+
+To check what CUPS reports for each printer, or send a test page (a gray box filling the printable area, with a 10 mm square in each corner):
+
+```bash
+cargo run -p bpp-print-win --example printers -- A4            # or A5, A6, Letter, 10x15, 13x18; add --landscape
+cargo run -p bpp-print-win --example printers -- 10x15 --print  # first printer, or --print <name>
+```
+
+Without a printer, `BPP_PDF_PRINTER=<folder> cargo run -p better-photoprint` adds a "PDF (thử nghiệm)" printer that writes each job to that folder as the PDF a real printer would receive. For the whole path through CUPS, Homebrew's `cups` package has a fake network printer, which macOS finds by itself:
+
+```bash
+brew install cups
+/opt/homebrew/opt/cups/bin/ippeveprinter -2 -k -d /tmp/ipp-spool -f application/pdf "Test Printer"
+```
+
+Jobs it receives are kept in the spool folder.
 
 ## Project layout
 
@@ -21,7 +41,7 @@ The program is `target\release\better-photoprint.exe` and needs nothing else to 
 | --- | --- |
 | `crates/core` | Paper sizes, cell layouts, placing a photo in a cell (rotation, Fit/Fill, pan, zoom), the multi-page document. All measurements are in mm and shared by the preview and the print. |
 | `crates/imaging` | Loading photos (JPEG, PNG, WebP, BMP, TIFF, GIF), EXIF rotation, thumbnails, cropping and rendering at the printer's resolution. |
-| `crates/print-win` | Printing through Win32 GDI: printer list, DEVMODE, printable area, StretchDIBits. On Linux/macOS a simulated printer writes PNG files for testing. All of the app's `unsafe` code lives here. |
+| `crates/print-win` | Printing. Windows: Win32 GDI (printer list, DEVMODE, printable area, StretchDIBits). macOS: CUPS (`cups.rs`) with a small PDF writer (`pdf.rs`). On Linux a simulated printer writes PNG files for testing. All of the app's `unsafe` code lives here. |
 | `crates/ui` | The app's own UI kit (theme, buttons, icons, photo cards, layout tiles…). |
 | `apps/photoprint` | The app. |
 | `apps/ui-gallery` | Showcase of the `crates/ui` components. |
@@ -47,7 +67,7 @@ cargo run -p bpp-ui --example export_logo -- apps/photoprint/assets
 
 ## Releases
 
-Every push to `main` runs the tests and clippy on Windows (`.github/workflows/ci.yml`).
+Every push to `main` runs the tests and clippy on Windows and macOS (`.github/workflows/ci.yml`).
 
 To publish a new version, push a tag:
 
@@ -56,14 +76,27 @@ git tag v0.2.0
 git push origin v0.2.0
 ```
 
-`release.yml` builds the Windows app with the version taken from the tag, packs it into an installer with [Inno Setup](https://jrsoftware.org/isinfo.php) (`installer/better-photoprint.iss`) and creates a GitHub Release with `BetterPhotoPrint-Setup-0.2.0.exe` attached. The installer is per-user by default (no admin rights), adds a Start menu shortcut and an uninstaller. CI also compiles the installer on every push, so a broken script is caught early.
+`release.yml` builds the app with the version taken from the tag, on Windows and macOS, and creates a GitHub Release with both files attached:
+
+- Windows: an installer made with [Inno Setup](https://jrsoftware.org/isinfo.php) (`installer/better-photoprint.iss`), `BetterPhotoPrint-Setup-0.2.0.exe`.
+- macOS: a universal app (Apple silicon and Intel) in a disk image, `BetterPhotoPrint-0.2.0-macOS.dmg`, made by `installer/macos/build-dmg.sh`. The app is signed ad hoc, not with an Apple Developer ID, so it is not notarized and macOS asks the user to allow it once in System Settings > Privacy & Security.
+
+The Windows installer is per-user by default (no admin rights), adds a Start menu shortcut and an uninstaller. CI also builds the installer and the disk image on every push, so a broken script is caught early.
 
 To build the installer locally, install Inno Setup 6, then:
 
 ```powershell
 cargo build --release -p better-photoprint
 ./installer/build-installer.ps1 -Version 0.2.0   # writes dist\BetterPhotoPrint-Setup-0.2.0.exe
-``` The ⓘ button in the app checks this Releases page for new versions.
+```
+
+To build the disk image locally on a Mac:
+
+```bash
+./installer/macos/build-dmg.sh 0.2.0   # writes dist/BetterPhotoPrint-0.2.0-macOS.dmg
+```
+
+The ⓘ button in the app checks this Releases page for new versions.
 
 ## Demo mode (automatic screenshots)
 

@@ -8,11 +8,13 @@
 
 ---
 
-Windows' built-in photo printing only offers a few fixed layouts and often shrinks or crops your photos. Better PhotoPrint lets you decide exactly how a page is split, which photo goes where, and prints every photo at the size you see on screen. Two A5 photos on one A4 sheet, four 10 × 15 cm prints on Letter paper, a passport-style grid: all in a few clicks.
+Windows' (and macOS's) built-in photo printing only offers a few fixed layouts and often shrinks or crops your photos. Better PhotoPrint lets you decide exactly how a page is split, which photo goes where, and prints every photo at the size you see on screen. Two A5 photos on one A4 sheet, four 10 × 15 cm prints on Letter paper, a passport-style grid: all in a few clicks.
 
 The app's interface is in Vietnamese. This guide gives the Vietnamese name of each button in quotes, with its English meaning.
 
 ## Download and install
+
+### Windows
 
 1. Open the [Releases page](https://github.com/dotuananhz/better-photoprint/releases/latest).
 2. Download `BetterPhotoPrint-Setup-<version>.exe`.
@@ -25,13 +27,21 @@ Windows 10 or 11 (64-bit) is required.
 
 The installer is not code-signed, so Windows SmartScreen may show "Windows protected your PC". Click **More info**, then **Run anyway**.
 
+### macOS
+
+1. On the [Releases page](https://github.com/dotuananhz/better-photoprint/releases/latest), download `BetterPhotoPrint-<version>-macOS.dmg`.
+2. Open it and drag **Better PhotoPrint** onto **Applications**.
+3. Start it from Applications or Launchpad.
+
+The app is not notarized by Apple, so the first time macOS says it cannot verify it. Click **Done**, open **System Settings > Privacy & Security**, scroll down and click **Open Anyway** next to Better PhotoPrint. macOS 11 or newer, on Apple silicon or Intel Macs.
+
 ## Print your first page
 
 1. **Pick the paper.** On the toolbar choose the paper size ("Khổ giấy"), portrait or landscape ("Dọc" / "Ngang"), the margin ("Lề") and the spacing between photos ("Khoảng cách").
 2. **Split the page.** Click **"Chia ô"** (layout) and pick a layout: one photo, 2 columns, 2 rows, 1 + 2, 2 × 2, 3 × 3 and more, or type your own number of rows and columns.
-3. **Add photos.** Drag photos or a whole folder from File Explorer onto the window, or click **"Thêm ảnh"** (add photos, Ctrl+O). They appear in the list on the right.
+3. **Add photos.** Drag photos or a whole folder from File Explorer (Finder on a Mac) onto the window, or click **"Thêm ảnh"** (add photos, Ctrl+O, ⌘O on a Mac). They appear in the list on the right.
 4. **Place them.** Drag a photo from the list into a cell. Double-click a photo to drop it into the next empty cell. Drag one cell onto another to swap them.
-5. **Print.** Click **"In"** (print, Ctrl+P), check the settings and print.
+5. **Print.** Click **"In"** (print, Ctrl+P, ⌘P on a Mac), check the settings and print.
 
 New pages are added automatically when you place more photos than fit, and you can add or remove pages with the bar under the page.
 
@@ -56,7 +66,8 @@ The print dialog lets you choose:
 
 - **Pages ("Trang")**: all pages, only the page you are looking at, or a custom range such as `1-3, 5`.
 - **Printer, number of copies, color or black and white, high quality, two-sided printing.**
-- **"Cài đặt khác"** (more settings): opens your printer's own settings, where you can pick the paper type (for example glossy photo paper) or borderless printing if your printer supports it.
+- **"Cài đặt khác"** (more settings, Windows): opens your printer's own settings, where you can pick the paper type (for example glossy photo paper) or borderless printing if your printer supports it.
+- **"Loại giấy"** (paper type) and **"In không viền"** (borderless, macOS): the same choices, right in the print dialog, as your printer reports them.
 
 Before you print, the app warns you about:
 

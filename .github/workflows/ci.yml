@@ -1,5 +1,5 @@
 # Checks every push to main and every pull request:
-# runs the tests, clippy and an installer build on Windows (the app's main platform).
+# runs the tests, clippy and an installer build on Windows and on macOS.
 name: CI
 
 on:
@@ -31,3 +31,22 @@ jobs:
         run: |
           cargo build -p better-photoprint
           ./installer/build-installer.ps1 -Version 0.0.0 -ExeDir ..\target\debug
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Test
+        run: cargo test --workspace
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      # Pack a debug build into the .app / .dmg, so a broken packaging script
+      # shows up here instead of when a release tag is pushed.
+      - name: Disk image check
+        run: |
+          cargo build -p better-photoprint
+          ./installer/macos/build-dmg.sh 0.0.0 target/debug/better-photoprint

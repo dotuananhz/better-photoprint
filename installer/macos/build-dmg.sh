@@ -1,0 +1,87 @@
+#!/bin/bash
+# Packs Better PhotoPrint for macOS: an app bundle (Better PhotoPrint.app) inside a
+# disk image with a shortcut to Applications, so installing is drag and drop.
+#
+#   ./installer/macos/build-dmg.sh 0.2.0                          # universal (Apple silicon + Intel) release build
+#   ./installer/macos/build-dmg.sh 0.0.0 target/debug/better-photoprint   # quick check with an existing binary
+#
+# Writes dist/BetterPhotoPrint-<version>-macOS.dmg and prints its path on the last line.
+# The app is signed ad hoc (no Apple Developer ID), so it is not notarized:
+# the first launch needs System Settings > Privacy & Security > Open Anyway.
+set -euo pipefail
+
+VERSION="${1:?usage: build-dmg.sh <version> [binary]}"
+VERSION="${VERSION#v}"
+BINARY="${2:-}"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+DIST="$ROOT/dist"
+APP_NAME="Better PhotoPrint"
+BUNDLE_ID="io.github.dotuananhz.better-photoprint"
+# The numeric part only (CFBundleShortVersionString must be like 1.2.3).
+SHORT_VERSION="$(echo "$VERSION" | sed -E 's/^([0-9]+(\.[0-9]+)*).*/\1/')"
+
+cd "$ROOT"
+if [ -z "$BINARY" ]; then
+    export BPP_VERSION="${BPP_VERSION:-v$VERSION}"
+    for target in aarch64-apple-darwin x86_64-apple-darwin; do
+        rustup target add "$target" >&2
+        cargo build --release -p better-photoprint --target "$target" >&2
+    done
+    BINARY="$ROOT/target/universal/better-photoprint"
+    mkdir -p "$(dirname "$BINARY")"
+    lipo -create -output "$BINARY" \
+        target/aarch64-apple-darwin/release/better-photoprint \
+        target/x86_64-apple-darwin/release/better-photoprint
+fi
+
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+APP="$WORK/stage/$APP_NAME.app"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+cp "$BINARY" "$APP/Contents/MacOS/better-photoprint"
+
+# App icon: every size iconutil wants, from the 512 px logo.
+ICONSET="$WORK/AppIcon.iconset"
+mkdir -p "$ICONSET"
+SRC_ICON="apps/photoprint/assets/icon-512.png"
+for size in 16 32 128 256 512; do
+    sips -z "$size" "$size" "$SRC_ICON" --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
+    double=$((size * 2))
+    if [ "$double" -le 512 ]; then
+        sips -z "$double" "$double" "$SRC_ICON" --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
+    fi
+done
+iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
+
+cat > "$APP/Contents/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>$APP_NAME</string>
+    <key>CFBundleDisplayName</key><string>$APP_NAME</string>
+    <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
+    <key>CFBundleExecutable</key><string>better-photoprint</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>$SHORT_VERSION</string>
+    <key>CFBundleVersion</key><string>$SHORT_VERSION</string>
+    <key>CFBundleDevelopmentRegion</key><string>vi</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.photography</string>
+    <key>LSMinimumSystemVersion</key><string>11.0</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSHumanReadableCopyright</key><string>© Kahald Team · PolyForm Noncommercial 1.0.0</string>
+</dict>
+</plist>
+EOF
+
+# Ad hoc signature: required for the arm64 code to run after lipo, and keeps the bundle consistent.
+codesign --force --deep --sign - "$APP"
+codesign --verify --deep --strict "$APP"
+
+ln -s /Applications "$WORK/stage/Applications"
+mkdir -p "$DIST"
+DMG="$DIST/BetterPhotoPrint-$VERSION-macOS.dmg"
+rm -f "$DMG"
+hdiutil create -quiet -volname "$APP_NAME" -srcfolder "$WORK/stage" -fs HFS+ -format UDZO -ov "$DMG"
+echo "$DMG"

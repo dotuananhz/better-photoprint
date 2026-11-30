@@ -1,5 +1,5 @@
 # Automatic releases: pushing a tag like v1.2.3 to GitHub makes this workflow build
-# the Windows app and its installer, and create a GitHub Release with the setup .exe attached.
+# the Windows installer and the macOS disk image, and create a GitHub Release with both attached.
 #
 #   git tag v0.2.0
 #   git push origin v0.2.0
@@ -20,11 +20,12 @@ on:
 permissions:
   contents: write
 
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
 jobs:
   windows:
     runs-on: windows-latest
-    env:
-      TAG: ${{ github.event.inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,20 +44,63 @@ jobs:
       # Windows installer (Inno Setup): per-user install, Start menu shortcut, uninstaller.
       - name: Installer
         shell: pwsh
-        run: |
-          $setup = ./installer/build-installer.ps1 -Version $env:TAG | Select-Object -Last 1
-          "SETUP=$setup" | Out-File -FilePath $env:GITHUB_ENV -Append
+        run: ./installer/build-installer.ps1 -Version $env:TAG
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*.exe
+          if-no-files-found: error
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Test
+        run: cargo test --workspace
+
+      # Universal app (Apple silicon + Intel) in a drag-to-Applications disk image.
+      - name: Disk image
+        env:
+          BPP_VERSION: ${{ env.TAG }}
+        run: ./installer/macos/build-dmg.sh "$TAG"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/*.dmg
+          if-no-files-found: error
+
+  # One job creates the release once both builds have passed, so the two never race.
+  publish:
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
 
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-        shell: pwsh
+          GH_REPO: ${{ github.repository }}
         run: |
-          $file = Split-Path $env:SETUP -Leaf
-          $notes = "**Download** ``$file`` below, run it and follow the steps. It installs for your Windows account only, so no admin rights are needed, and adds Better PhotoPrint to the Start menu. Uninstall it from Windows **Settings > Apps**. Windows 10/11, 64-bit.`n`nIf Windows SmartScreen says ""Windows protected your PC"", click **More info**, then **Run anyway** (the installer is not code-signed)."
-          gh release view $env:TAG *> $null
-          if ($LASTEXITCODE -eq 0) {
-            gh release upload $env:TAG $env:SETUP --clobber
-          } else {
-            gh release create $env:TAG $env:SETUP --title "Better PhotoPrint $env:TAG" --notes $notes --generate-notes
-          }
+          ls -l dist
+          cat > notes.md <<'NOTES'
+          **Windows 10/11 (64-bit):** download `BetterPhotoPrint-Setup-….exe` below, run it and follow the steps. It installs for your Windows account only, so no admin rights are needed, and adds Better PhotoPrint to the Start menu. Uninstall it from Windows **Settings > Apps**. If Windows SmartScreen says "Windows protected your PC", click **More info**, then **Run anyway** (the installer is not code-signed).
+
+          **macOS 11 or newer (Apple silicon and Intel):** download `BetterPhotoPrint-…-macOS.dmg`, open it and drag **Better PhotoPrint** onto **Applications**. The app is not notarized by Apple, so the first time macOS says it cannot verify it: click **Done**, open **System Settings > Privacy & Security**, scroll down and click **Open Anyway** next to Better PhotoPrint.
+          NOTES
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --title "Better PhotoPrint $TAG" --notes-file notes.md --generate-notes
+          fi
