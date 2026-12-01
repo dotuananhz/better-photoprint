@@ -91,6 +91,8 @@ Before you print, the app warns you about:
 
 Questions and bug reports are welcome on the [Issues page](https://github.com/dotuananhz/better-photoprint/issues).
 
+Better PhotoPrint does not collect any personal data: see the [privacy policy](PRIVACY.md).
+
 ## License
 
 © Kahald Team. Maintained by Do Tuan Anh.

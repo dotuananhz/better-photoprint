@@ -14,6 +14,9 @@ pub const LICENSE: &str = "PolyForm Noncommercial 1.0.0";
 pub const LICENSE_NOTE: &str = "Mã nguồn mở, miễn phí cho mục đích phi thương mại. Không được dùng để kinh doanh.";
 pub const LICENSE_URL: &str = "https://github.com/dotuananhz/better-photoprint/blob/main/LICENSE.md";
 pub const REPO: &str = "dotuananhz/better-photoprint";
+/// Built for the Microsoft Store (BPP_STORE set at build time): the Store installs
+/// updates itself, so the dialog hides the GitHub update check.
+pub const STORE_BUILD: bool = option_env!("BPP_STORE").is_some();
 
 /// Version: taken from the tag when GitHub Actions builds a release (BPP_VERSION),
 /// otherwise the version in Cargo.toml.
@@ -105,6 +108,21 @@ fn body(app: &mut App, ui: &mut Ui) {
     ui.add_space(10.0);
 
     // ---- updates ----
+    if STORE_BUILD {
+        muted_text(ui, "Bản cài từ Microsoft Store tự động cập nhật qua Store.");
+    } else {
+        update_section(app, ui);
+    }
+
+    dialog_footer(ui, |ui| {
+        if ui.add(Button::new("Đóng")).clicked() {
+            app.about.open = false;
+        }
+    });
+}
+
+fn update_section(app: &mut App, ui: &mut Ui) {
+    let p = theme::palette(ui.ctx());
     let state = app.about.state.clone();
     egui::Frame::new().fill(p.muted).corner_radius(theme::RADIUS).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
         ui.set_width(ui.available_width());
@@ -133,12 +151,6 @@ fn body(app: &mut App, ui: &mut Ui) {
                 }
             }
         });
-    });
-
-    dialog_footer(ui, |ui| {
-        if ui.add(Button::new("Đóng")).clicked() {
-            app.about.open = false;
-        }
     });
 }
 

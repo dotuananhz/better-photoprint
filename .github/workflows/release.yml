@@ -1,5 +1,6 @@
 # Automatic releases: pushing a tag like v1.2.3 to GitHub makes this workflow build
 # the Windows installer and the macOS disk image, and create a GitHub Release with both attached.
+# It also builds the Microsoft Store package (.msix), downloadable from the run's artifacts.
 #
 #   git tag v0.2.0
 #   git push origin v0.2.0
@@ -50,6 +51,25 @@ jobs:
         with:
           name: windows
           path: dist/*.exe
+          if-no-files-found: error
+
+      # Microsoft Store package: same app, but built with BPP_STORE so the About dialog
+      # leaves updates to the Store. Unsigned (Partner Center signs it), so it is kept
+      # as a workflow artifact for upload to Partner Center, not attached to the release.
+      - name: Build (Store)
+        env:
+          BPP_VERSION: ${{ env.TAG }}
+          BPP_STORE: "1"
+        run: cargo build --release -p better-photoprint
+
+      - name: MSIX
+        shell: pwsh
+        run: ./installer/msix/build-msix.ps1 -Version $env:TAG
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: microsoft-store
+          path: dist/*.msix
           if-no-files-found: error
 
   macos:
@@ -127,10 +147,15 @@ jobs:
     needs: [windows, macos]
     runs-on: ubuntu-latest
     steps:
+      # Only the installers go into the release; the Store's .msix stays a workflow artifact.
       - uses: actions/download-artifact@v4
         with:
+          name: windows
           path: dist
-          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos
+          path: dist
 
       - name: Publish release
         env:
