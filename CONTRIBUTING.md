@@ -79,7 +79,7 @@ git push origin v0.2.0
 `release.yml` builds the app with the version taken from the tag, on Windows and macOS, and creates a GitHub Release with both files attached:
 
 - Windows: an installer made with [Inno Setup](https://jrsoftware.org/isinfo.php) (`installer/better-photoprint.iss`), `BetterPhotoPrint-Setup-0.2.0.exe`.
-- macOS: a universal app (Apple silicon and Intel) in a disk image, `BetterPhotoPrint-0.2.0-macOS.dmg`, made by `installer/macos/build-dmg.sh`. The app is signed ad hoc, not with an Apple Developer ID, so it is not notarized and macOS asks the user to allow it once in System Settings > Privacy & Security.
+- macOS: a universal app (Apple silicon and Intel) in a disk image, `BetterPhotoPrint-0.2.0-macOS.dmg`, made by `installer/macos/build-dmg.sh` (window layout in `installer/macos/dmg-settings.py`, applied with [dmgbuild](https://dmgbuild.readthedocs.io)). The app is signed ad hoc, not with an Apple Developer ID, so it is not notarized and macOS asks the user to allow it once in System Settings > Privacy & Security.
 
 The Windows installer is per-user by default (no admin rights), adds a Start menu shortcut and an uninstaller. CI also builds the installer and the disk image on every push, so a broken script is caught early.
 

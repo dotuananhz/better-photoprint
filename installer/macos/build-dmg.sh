@@ -1,6 +1,7 @@
 #!/bin/bash
 # Packs Better PhotoPrint for macOS: an app bundle (Better PhotoPrint.app) inside a
 # disk image with a shortcut to Applications, so installing is drag and drop.
+# The disk image window's layout is in dmg-settings.py (needs python3, as on every Mac).
 #
 #   ./installer/macos/build-dmg.sh 0.2.0                          # universal (Apple silicon + Intel) release build
 #   ./installer/macos/build-dmg.sh 0.0.0 target/debug/better-photoprint   # quick check with an existing binary
@@ -79,9 +80,12 @@ EOF
 codesign --force --deep --sign - "$APP"
 codesign --verify --deep --strict "$APP"
 
-ln -s /Applications "$WORK/stage/Applications"
+# The disk image window (big icons, app on the left, Applications on the right)
+# is laid out by dmgbuild, installed in a throwaway virtualenv.
+python3 -m venv "$WORK/venv"
+"$WORK/venv/bin/pip" install --quiet --disable-pip-version-check "dmgbuild==1.6.5" >&2
 mkdir -p "$DIST"
 DMG="$DIST/BetterPhotoPrint-$VERSION-macOS.dmg"
 rm -f "$DMG"
-hdiutil create -quiet -volname "$APP_NAME" -srcfolder "$WORK/stage" -fs HFS+ -format UDZO -ov "$DMG"
+"$WORK/venv/bin/dmgbuild" -s "$ROOT/installer/macos/dmg-settings.py" -D app="$APP" "$APP_NAME" "$DMG" >&2
 echo "$DMG"
