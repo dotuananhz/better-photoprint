@@ -79,7 +79,7 @@ git push origin v0.2.0
 `release.yml` builds the app with the version taken from the tag, on Windows and macOS, and creates a GitHub Release with both files attached:
 
 - Windows: an installer made with [Inno Setup](https://jrsoftware.org/isinfo.php) (`installer/better-photoprint.iss`), `BetterPhotoPrint-Setup-0.2.0.exe`.
-- macOS: a universal app (Apple silicon and Intel) in a disk image, `BetterPhotoPrint-0.2.0-macOS.dmg`, made by `installer/macos/build-dmg.sh` (window layout in `installer/macos/dmg-settings.py`, applied with [dmgbuild](https://dmgbuild.readthedocs.io)). The app is signed ad hoc, not with an Apple Developer ID, so it is not notarized and macOS asks the user to allow it once in System Settings > Privacy & Security.
+- macOS: a universal app (Apple silicon and Intel) in a disk image, `BetterPhotoPrint-0.2.0-macOS.dmg`, made by `installer/macos/build-dmg.sh` (window layout in `installer/macos/dmg-settings.py`, applied with [dmgbuild](https://dmgbuild.readthedocs.io)). It is signed with the Developer ID and notarized when the signing secrets are set (see below); otherwise it is signed ad hoc and macOS asks the user to allow it once in System Settings > Privacy & Security.
 
 The Windows installer is per-user by default (no admin rights), adds a Start menu shortcut and an uninstaller. CI also builds the installer and the disk image on every push, so a broken script is caught early.
 
@@ -89,6 +89,24 @@ To build the installer locally, install Inno Setup 6, then:
 cargo build --release -p better-photoprint
 ./installer/build-installer.ps1 -Version 0.2.0   # writes dist\BetterPhotoPrint-Setup-0.2.0.exe
 ```
+
+### Signing and notarizing the macOS app
+
+With an Apple Developer account, the release signs the app with a Developer ID and has Apple notarize it, so macOS opens it without any warning. Without these secrets, the release still works but the app is signed ad hoc and users must click "Open Anyway" once. Only the account holder of the Apple Developer team can create the certificate.
+
+1. **Developer ID certificate.** On a Mac, open Keychain Access > Certificate Assistant > Request a Certificate From a Certificate Authority, enter your email, choose "Saved to disk". On [developer.apple.com > Certificates](https://developer.apple.com/account/resources/certificates/list) click +, pick **Developer ID Application**, upload that request and download the certificate. Double-click it to add it to the keychain, then in Keychain Access > My Certificates right-click "Developer ID Application: …" > Export, as a `.p12` with a password.
+2. **API key for notarization.** In [App Store Connect > Users and Access > Integrations > App Store Connect API](https://appstoreconnect.apple.com/access/integrations/api), create a team key with the **Developer** role and download the `.p8` file (it can only be downloaded once). Note its Key ID and the Issuer ID shown above the list.
+3. **GitHub secrets.** In the repository's Settings > Secrets and variables > Actions, add:
+
+| Secret | Value |
+| --- | --- |
+| `MACOS_CERTIFICATE` | the `.p12`, base64: `base64 -i DeveloperID.p12 \| pbcopy` |
+| `MACOS_CERTIFICATE_PASSWORD` | the password chosen when exporting the `.p12` |
+| `APPSTORE_API_KEY` | the text of the `.p8` file (`pbcopy < AuthKey_XXXX.p8`) |
+| `APPSTORE_KEY_ID` | the key's Key ID |
+| `APPSTORE_ISSUER_ID` | the Issuer ID |
+
+The next release tag then produces a notarized disk image. To sign and notarize locally instead, with the certificate in your keychain: `xcrun notarytool store-credentials bpp` once, then `MACOS_SIGN_IDENTITY="Developer ID Application: …" NOTARY_PROFILE=bpp ./installer/macos/build-dmg.sh 0.2.0`.
 
 To build the disk image locally on a Mac:
 

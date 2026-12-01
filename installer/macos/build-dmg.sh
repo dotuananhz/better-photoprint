@@ -7,8 +7,16 @@
 #   ./installer/macos/build-dmg.sh 0.0.0 target/debug/better-photoprint   # quick check with an existing binary
 #
 # Writes dist/BetterPhotoPrint-<version>-macOS.dmg and prints its path on the last line.
-# The app is signed ad hoc (no Apple Developer ID), so it is not notarized:
-# the first launch needs System Settings > Privacy & Security > Open Anyway.
+#
+# Signing and notarization (optional, set by the release workflow from GitHub secrets):
+#   MACOS_SIGN_IDENTITY   a "Developer ID Application: …" identity in the keychain. Without
+#                         it the app is signed ad hoc, and its first launch needs
+#                         System Settings > Privacy & Security > Open Anyway.
+#   Notarization, with a Developer ID only, either
+#     NOTARY_KEY_PATH, NOTARY_KEY_ID, NOTARY_ISSUER   an App Store Connect API key (.p8), or
+#     NOTARY_PROFILE      credentials saved with `xcrun notarytool store-credentials`.
+#   With both, Apple checks the disk image and its ticket is stapled to it, so macOS
+#   opens the app without any warning.
 set -euo pipefail
 
 VERSION="${1:?usage: build-dmg.sh <version> [binary]}"
@@ -76,8 +84,15 @@ cat > "$APP/Contents/Info.plist" <<EOF
 </plist>
 EOF
 
-# Ad hoc signature: required for the arm64 code to run after lipo, and keeps the bundle consistent.
-codesign --force --deep --sign - "$APP"
+SIGN_IDENTITY="${MACOS_SIGN_IDENTITY:-}"
+if [ -n "$SIGN_IDENTITY" ]; then
+    # Developer ID with the hardened runtime and a secure timestamp: what notarization requires.
+    codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$APP/Contents/MacOS/better-photoprint"
+    codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$APP"
+else
+    # Ad hoc signature: required for the arm64 code to run after lipo, and keeps the bundle consistent.
+    codesign --force --deep --sign - "$APP"
+fi
 codesign --verify --deep --strict "$APP"
 
 # The disk image window (big icons, app on the left, Applications on the right)
@@ -88,4 +103,31 @@ mkdir -p "$DIST"
 DMG="$DIST/BetterPhotoPrint-$VERSION-macOS.dmg"
 rm -f "$DMG"
 "$WORK/venv/bin/dmgbuild" -s "$ROOT/installer/macos/dmg-settings.py" -D app="$APP" "$APP_NAME" "$DMG" >&2
+
+if [ -n "$SIGN_IDENTITY" ]; then
+    codesign --force --timestamp --sign "$SIGN_IDENTITY" "$DMG"
+    NOTARY_AUTH=()
+    if [ -n "${NOTARY_KEY_PATH:-}" ]; then
+        NOTARY_AUTH=(--key "$NOTARY_KEY_PATH" --key-id "${NOTARY_KEY_ID:?NOTARY_KEY_ID is not set}" --issuer "${NOTARY_ISSUER:?NOTARY_ISSUER is not set}")
+    elif [ -n "${NOTARY_PROFILE:-}" ]; then
+        NOTARY_AUTH=(--keychain-profile "$NOTARY_PROFILE")
+    fi
+    if [ ${#NOTARY_AUTH[@]} -gt 0 ]; then
+        echo "Sending the disk image to Apple for notarization (usually a few minutes)…" >&2
+        RESULT="$(xcrun notarytool submit "$DMG" "${NOTARY_AUTH[@]}" --wait --timeout 30m --output-format json)"
+        echo "$RESULT" >&2
+        STATUS="$(echo "$RESULT" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("status", ""))')"
+        if [ "$STATUS" != "Accepted" ]; then
+            ID="$(echo "$RESULT" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("id", ""))')"
+            [ -n "$ID" ] && xcrun notarytool log "$ID" "${NOTARY_AUTH[@]}" >&2 || true
+            echo "Notarization failed: $STATUS" >&2
+            exit 1
+        fi
+        xcrun stapler staple "$DMG" >&2
+        xcrun stapler validate "$DMG" >&2
+        spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG" >&2
+    else
+        echo "Signed with $SIGN_IDENTITY but not notarized (no NOTARY_* settings)." >&2
+    fi
+fi
 echo "$DMG"
