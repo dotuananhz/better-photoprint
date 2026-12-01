@@ -33,7 +33,7 @@ The installer is not code-signed, so Windows SmartScreen may show "Windows prote
 2. Open it and drag **Better PhotoPrint** onto **Applications**.
 3. Start it from Applications or Launchpad.
 
-The app is not notarized by Apple, so the first time macOS says it cannot verify it. Click **Done**, open **System Settings > Privacy & Security**, scroll down and click **Open Anyway** next to Better PhotoPrint. macOS 11 or newer, on Apple silicon or Intel Macs.
+To update, do the same and choose **Replace**. To uninstall, drag Better PhotoPrint from Applications to the Trash. The app is signed and notarized by Apple, so it opens without warnings. macOS 11 or newer, on Apple silicon or Intel Macs.
 
 ## Print your first page
 
