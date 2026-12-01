@@ -56,6 +56,12 @@ try {
 $priConfig = Join-Path $root 'target\msix-priconfig.xml'
 & $makepri createconfig /cf $priConfig /dq vi-VN /pv 10.0.0 /o | Out-Host
 if ($LASTEXITCODE -ne 0) { throw "makepri createconfig failed with exit code $LASTEXITCODE" }
+# The default config splits scale variants into resources.scale-*.pri for resource packs,
+# which only a bundle has: drop <packaging> so one resources.pri holds every variant.
+$cfg = [xml](Get-Content $priConfig -Raw)
+$pkg = $cfg.resources.SelectSingleNode('packaging')
+if ($pkg) { [void]$cfg.resources.RemoveChild($pkg) }
+$cfg.Save($priConfig)
 & $makepri new /pr $stage /cf $priConfig /mn (Join-Path $stage 'AppxManifest.xml') /of (Join-Path $stage 'resources.pri') /o | Out-Host
 if ($LASTEXITCODE -ne 0) { throw "makepri new failed with exit code $LASTEXITCODE" }
 
