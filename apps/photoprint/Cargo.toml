@@ -24,6 +24,7 @@ log = { workspace = true }
 env_logger = { workspace = true }
 rayon = { workspace = true }
 rfd = { workspace = true }
+pollster = "1"
 raw-window-handle = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]

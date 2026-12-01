@@ -95,6 +95,8 @@ pub struct App {
     pub failed: HashMap<PhotoId, String>,
     loading: HashSet<PhotoId>,
     loader: Loader,
+    /// The open "add photos" dialog: its result arrives here.
+    file_dialog: Option<std::sync::mpsc::Receiver<Vec<PathBuf>>>,
     pub printers: Vec<PrinterInfo>,
     pub printers_loaded: bool,
     pub print: PrintUi,
@@ -162,6 +164,7 @@ impl App {
             failed: HashMap::new(),
             loading: HashSet::new(),
             loader: Loader::new(),
+            file_dialog: None,
             printers: Vec::new(),
             printers_loaded: false,
             about: Default::default(),
@@ -447,13 +450,25 @@ impl App {
                 }
             }
             PickFiles => {
-                let files = rfd::FileDialog::new()
+                if self.file_dialog.is_some() {
+                    return;
+                }
+                // Not the blocking dialog: on macOS its modal loop runs inside winit's
+                // event handler, and an event arriving meanwhile (e.g. dragging a photo
+                // in the dialog) makes winit abort the app. The async dialog returns at
+                // once; its result comes back through a channel.
+                let dialog = rfd::AsyncFileDialog::new()
                     .set_title("Chọn ảnh cần in")
                     .add_filter("Ảnh", &bpp_imaging::EXTENSIONS)
                     .pick_files();
-                if let Some(files) = files {
-                    self.add_files(ctx, files);
-                }
+                let (tx, rx) = std::sync::mpsc::channel();
+                let ctx = ctx.clone();
+                std::thread::spawn(move || {
+                    let files = pollster::block_on(dialog).unwrap_or_default();
+                    let _ = tx.send(files.into_iter().map(|f| f.path().to_path_buf()).collect());
+                    ctx.request_repaint();
+                });
+                self.file_dialog = Some(rx);
             }
         }
     }
@@ -486,6 +501,18 @@ impl App {
     }
 
     fn handle_background(&mut self, ctx: &egui::Context) {
+        if let Some(rx) = &self.file_dialog {
+            match rx.try_recv() {
+                Ok(files) => {
+                    self.file_dialog = None;
+                    if !files.is_empty() {
+                        self.add_files(ctx, files);
+                    }
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => self.file_dialog = None,
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            }
+        }
         for msg in self.loader.drain() {
             match msg {
                 Loaded::Ok { id, width, height, thumb } => {
