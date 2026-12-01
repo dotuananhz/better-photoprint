@@ -41,7 +41,7 @@ Jobs it receives are kept in the spool folder.
 | --- | --- |
 | `crates/core` | Paper sizes, cell layouts, placing a photo in a cell (rotation, Fit/Fill, pan, zoom), the multi-page document. All measurements are in mm and shared by the preview and the print. |
 | `crates/imaging` | Loading photos (JPEG, PNG, WebP, BMP, TIFF, GIF), EXIF rotation, thumbnails, cropping and rendering at the printer's resolution. |
-| `crates/print-win` | Printing. Windows: Win32 GDI (printer list, DEVMODE, printable area, StretchDIBits). macOS: CUPS (`cups.rs`) with a small PDF writer (`pdf.rs`). On Linux a simulated printer writes PNG files for testing. All of the app's `unsafe` code lives here. |
+| `crates/print-win` | Printing. Windows: Win32 GDI (printer list, DEVMODE, printable area, StretchDIBits). macOS: CUPS (`cups.rs`) with a small PDF writer (`pdf.rs`). On Linux a simulated printer writes PNG files for testing. All of the app's `unsafe` code lives here, except the macOS title-bar tweak in `apps/photoprint/src/macos.rs`. |
 | `crates/ui` | The app's own UI kit (theme, buttons, icons, photo cards, layout tiles…). |
 | `apps/photoprint` | The app. |
 | `apps/ui-gallery` | Showcase of the `crates/ui` components. |

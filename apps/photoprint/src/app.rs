@@ -796,7 +796,13 @@ impl App {
 }
 
 impl eframe::App for App {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        #[cfg(target_os = "macos")]
+        if !ui.ctx().input(|i| i.viewport().fullscreen.unwrap_or(false)) {
+            crate::macos::center_traffic_lights(frame, crate::toolbar::BAR_HEIGHT as f64);
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = frame;
         use crate::watchdog::phase;
         let ctx = ui.ctx().clone();
         crate::watchdog::frame_start();

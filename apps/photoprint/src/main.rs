@@ -8,6 +8,8 @@ mod app;
 mod canvas;
 mod library;
 mod loader;
+#[cfg(target_os = "macos")]
+mod macos;
 mod print_dialog;
 mod printing;
 mod settings;

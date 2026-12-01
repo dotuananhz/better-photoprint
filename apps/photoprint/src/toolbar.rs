@@ -7,9 +7,10 @@ use bpp_ui::{icons, popover_header, theme, Button, ButtonVariant, Popover, Selec
 use egui::{Align, Layout, Rect, Ui};
 
 /// Toolbar height (it is also the window's title bar).
-const BAR_HEIGHT: f32 = 52.0;
-/// Room for macOS's close / minimize / zoom buttons at the left of the toolbar.
-const MAC_TRAFFIC_LIGHTS: f32 = 68.0;
+pub const BAR_HEIGHT: f32 = 52.0;
+/// Room for macOS's close / minimize / zoom buttons at the left of the toolbar
+/// (they are centered on it by `macos.rs`), after the toolbar's own 12 px margin.
+const MAC_TRAFFIC_LIGHTS: f32 = 80.0;
 
 const MARGINS: [f32; 5] = [0.0, 3.0, 5.0, 8.0, 10.0];
 const GAPS: [f32; 5] = [0.0, 2.0, 3.0, 5.0, 10.0];
