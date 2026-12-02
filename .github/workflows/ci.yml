@@ -1,5 +1,5 @@
 # Checks every push to main and every pull request:
-# runs the tests, clippy and an installer build on Windows and on macOS.
+# runs the tests, clippy and installer/package builds on Windows and on macOS.
 name: CI
 
 on:
@@ -31,6 +31,10 @@ jobs:
         run: |
           cargo build -p better-photoprint
           ./installer/build-installer.ps1 -Version 0.0.0 -ExeDir ..\target\debug
+      # Same for the Microsoft Store package (manifest, logos, makepri, makeappx).
+      - name: MSIX check
+        shell: pwsh
+        run: ./installer/msix/build-msix.ps1 -Version 0.0.0 -ExeDir target\debug
 
   macos:
     runs-on: macos-latest

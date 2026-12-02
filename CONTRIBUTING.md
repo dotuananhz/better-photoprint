@@ -116,6 +116,23 @@ To build the disk image locally on a Mac:
 
 The ⓘ button in the app checks this Releases page for new versions.
 
+### Microsoft Store
+
+The release also builds `BetterPhotoPrint-0.2.0-Store.msix`, kept as the `microsoft-store` artifact of the workflow run (not attached to the GitHub Release, since it is unsigned: Partner Center signs it). Upload it in [Partner Center](https://partner.microsoft.com/dashboard/apps-and-games/overview) > Better PhotoPrint > a new submission > Packages.
+
+- The package identity in `installer/msix/AppxManifest.xml` comes from Partner Center (Product identity) and must not change.
+- The Store version is `major.minor.patch.0` from the tag, and each submission needs a higher version than the last.
+- The Store build sets `BPP_STORE=1`, so the About dialog says updates come from the Store instead of offering the GitHub update check.
+- Logos are rendered by `cargo run -p bpp-ui --example export_msix_assets`; `installer/msix/build-msix.ps1` does it, then runs `makepri` and `makeappx` from the Windows SDK.
+- The privacy policy for the Store listing is [PRIVACY.md](PRIVACY.md).
+
+To build the package locally (Windows SDK needed):
+
+```powershell
+$env:BPP_STORE = "1"; cargo build --release -p better-photoprint; Remove-Item Env:BPP_STORE
+./installer/msix/build-msix.ps1 -Version 0.2.0   # writes dist\BetterPhotoPrint-0.2.0-Store.msix
+```
+
 ## Demo mode (automatic screenshots)
 
 ```powershell
