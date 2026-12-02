@@ -12,28 +12,12 @@ Windows' (and macOS's) built-in photo printing only offers a few fixed layouts a
 
 The app's interface is in Vietnamese. This guide gives the Vietnamese name of each button in quotes, with its English meaning.
 
-## Download and install
+## Download
 
-### Windows
+Get the latest version from the [Releases page](https://github.com/dotuananhz/better-photoprint/releases/latest):
 
-1. Open the [Releases page](https://github.com/dotuananhz/better-photoprint/releases/latest).
-2. Download `BetterPhotoPrint-Setup-<version>.exe`.
-3. Run it and follow the steps. It installs for your Windows account only, so no admin rights are needed. You can also tick the option to add a desktop shortcut.
-4. Start **Better PhotoPrint** from the Start menu.
-
-To update, download and run the newer setup file: it replaces the old version and keeps your settings. To uninstall, open Windows **Settings > Apps > Installed apps**, find Better PhotoPrint and click **Uninstall**.
-
-Windows 10 or 11 (64-bit) is required.
-
-The installer is not code-signed, so Windows SmartScreen may show "Windows protected your PC". Click **More info**, then **Run anyway**.
-
-### macOS
-
-1. On the [Releases page](https://github.com/dotuananhz/better-photoprint/releases/latest), download `BetterPhotoPrint-<version>-macOS.dmg`.
-2. Open it and drag **Better PhotoPrint** onto **Applications**.
-3. Start it from Applications or Launchpad.
-
-To update, do the same and choose **Replace**. To uninstall, drag Better PhotoPrint from Applications to the Trash. The app is signed and notarized by Apple, so it opens without warnings. macOS 11 or newer, on Apple silicon or Intel Macs.
+- **Windows 10 or 11 (64-bit):** `BetterPhotoPrint-Setup-<version>.exe`
+- **macOS 11 or newer (Apple silicon or Intel):** `BetterPhotoPrint-<version>-macOS.dmg`
 
 ## Print your first page
 
@@ -102,3 +86,12 @@ Better PhotoPrint is source-available under the [PolyForm Noncommercial License 
 The app uses the [Inter](https://rsms.me/inter/) font (SIL Open Font License 1.1) and [Lucide](https://lucide.dev) icons (ISC License).
 
 Want to build the app yourself or contribute? See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## If the app will not install or open
+
+- **Windows shows "Windows protected your PC" (SmartScreen).** The installer is not code-signed yet, so Windows does not recognise it. Click **More info**, then **Run anyway**.
+- **Windows blocks the file outright (Smart App Control or antivirus).** Check that you downloaded it from the [Releases page](https://github.com/dotuananhz/better-photoprint/releases/latest), then allow it in your security app, or ask whoever manages the computer.
+- **macOS says the app cannot be opened or verified.** Open **System Settings > Privacy & Security**, scroll down and click **Open Anyway** next to Better PhotoPrint.
+- **The download looks broken or will not run.** Download it again; an interrupted download is the most common cause.
+
+Still stuck? Open an issue on the [Issues page](https://github.com/dotuananhz/better-photoprint/issues) with your system version and a screenshot of the message.

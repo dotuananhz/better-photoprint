@@ -74,8 +74,6 @@ jobs:
 
   macos:
     runs-on: macos-latest
-    outputs:
-      notarized: ${{ steps.dmg.outputs.notarized }}
     env:
       # Signing and notarization; when these secrets are missing the app is signed ad hoc.
       # How to create them: CONTRIBUTING.md, "Signing and notarizing the macOS app".
@@ -129,12 +127,9 @@ jobs:
       # Universal app (Apple silicon + Intel) in a drag-to-Applications disk image,
       # signed and notarized when the secrets above are set.
       - name: Disk image
-        id: dmg
         env:
           BPP_VERSION: ${{ env.TAG }}
-        run: |
-          ./installer/macos/build-dmg.sh "$TAG"
-          if [ -n "${NOTARY_KEY_PATH:-}" ]; then echo "notarized=true" >> "$GITHUB_OUTPUT"; fi
+        run: ./installer/macos/build-dmg.sh "$TAG"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -161,18 +156,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          NOTARIZED: ${{ needs.macos.outputs.notarized }}
         run: |
           ls -l dist
           cat > notes.md <<'NOTES'
-          **Windows 10/11 (64-bit):** download `BetterPhotoPrint-Setup-….exe` below, run it and follow the steps. It installs for your Windows account only, so no admin rights are needed, and adds Better PhotoPrint to the Start menu. Uninstall it from Windows **Settings > Apps**. If Windows SmartScreen says "Windows protected your PC", click **More info**, then **Run anyway** (the installer is not code-signed).
+          ## Downloads
 
-          **macOS 11 or newer (Apple silicon and Intel):** download `BetterPhotoPrint-…-macOS.dmg`, open it and drag **Better PhotoPrint** onto **Applications**. To update, do the same and choose **Replace**.
+          - **Windows 10/11 (64-bit):** `BetterPhotoPrint-Setup-….exe`
+          - **macOS 11 or newer (Apple silicon and Intel):** `BetterPhotoPrint-…-macOS.dmg`
+
+          Problems installing or opening the app? See [the README](https://github.com/dotuananhz/better-photoprint#if-the-app-will-not-install-or-open).
           NOTES
-          if [ "$NOTARIZED" != "true" ]; then
-            echo "" >> notes.md
-            echo "This macOS build is not notarized by Apple, so the first time macOS says it cannot verify it: click **Done**, open **System Settings > Privacy & Security**, scroll down and click **Open Anyway** next to Better PhotoPrint." >> notes.md
-          fi
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
           else
