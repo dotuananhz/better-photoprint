@@ -91,19 +91,20 @@ pub fn paint_icon(painter: &egui::Painter, rect: Rect, icon: &Icon, color: Color
 
 pub use svg::LogoColors;
 
-/// The logo's blue: the tile and the letter "B".
-pub const LOGO_BLUE: [u8; 3] = [14, 165, 233];
+/// Kahald logo kit colors.
+pub const KAHALD_LIME: [u8; 3] = [0xCE, 0xFA, 0x73];
+pub const KAHALD_INK: [u8; 3] = [0x18, 0x22, 0x11];
+pub const KAHALD_CHARCOAL: [u8; 3] = [0x12, 0x15, 0x12];
 
-/// Logo colors: blue tile, white printer, white badge with a blue "B".
-/// The same in light and dark mode.
+/// Logo colors: lime tile, ink printer, and the kit's thin charcoal border so the tile
+/// also holds on light backgrounds (taskbar, light theme). The same in light and dark mode.
 pub fn logo_colors() -> LogoColors {
-    LogoColors { tile: LOGO_BLUE, ink: [255, 255, 255], badge: [255, 255, 255], letter: LOGO_BLUE }
+    LogoColors { tile: KAHALD_LIME, ink: KAHALD_INK, border: Some(KAHALD_CHARCOAL) }
 }
 
 /// The app logo as RGBA, `px` × `px` (window icon, PNG/ICO export).
 pub fn app_logo_rgba(px: u32, colors: LogoColors) -> Option<Vec<u8>> {
-    let printer = svg::parse(PRINTER.svg).ok()?;
-    let pixmap = svg::app_logo_pixmap(&printer, px, colors)?;
+    let pixmap = svg::app_logo_pixmap(px, colors)?;
     Some(svg::unpremultiplied_rgba(&pixmap))
 }
 

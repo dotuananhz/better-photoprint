@@ -131,6 +131,7 @@ impl App {
             Ok("dark") => settings.theme = ThemeMode::Dark,
             _ => {}
         }
+        settings.theme = settings.theme.resolve(cc.egui_ctx.system_theme());
         cc.egui_ctx.set_theme(settings.theme.preference());
         let mut doc = Document::new(settings.setup);
         doc.default_mode = settings.default_mode;
