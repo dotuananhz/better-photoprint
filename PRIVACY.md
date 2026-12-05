@@ -14,7 +14,7 @@ Better PhotoPrint không thu thập, lưu trữ hay gửi đi bất kỳ dữ li
 - **Cập nhật:** do Store tự cập nhật. Ứng dụng không tự kết nối Internet để kiểm tra cập nhật.
 - **Ngôn ngữ:** lựa chọn tiếng Việt/tiếng Anh được lưu cùng các cài đặt trên máy bạn.
 
-Câu hỏi về quyền riêng tư: dùng liên kết hỗ trợ trên trang ứng dụng trong Microsoft Store.
+Câu hỏi về quyền riêng tư: gửi email tới [anhdob@gmail.com](mailto:anhdob@gmail.com).
 
 ## English
 
@@ -28,4 +28,4 @@ Better PhotoPrint does not collect, store or transmit any personal data.
 - **Updates:** the Store updates the app. The app does not connect to the Internet to check for updates itself.
 - **Language:** your English/Vietnamese choice is saved with the other settings on your computer.
 
-Privacy questions: use the support link on the app's Microsoft Store page.
+Privacy questions: email [anhdob@gmail.com](mailto:anhdob@gmail.com).
