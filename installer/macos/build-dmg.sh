@@ -49,8 +49,9 @@ APP="$WORK/stage/$APP_NAME.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BINARY" "$APP/Contents/MacOS/better-photoprint"
 
-# App icon: every size iconutil wants, from the 1024 px macOS icon (the logo on Apple's
-# icon grid with transparent margin and shadow; made by `export_macos_icon`).
+# App icon: every size iconutil wants, from the 1024 px macOS icon (a dark green plate
+# with the logo on Apple's icon grid, transparent margin and shadow; made by
+# `export_macos_icon`).
 ICONSET="$WORK/AppIcon.iconset"
 mkdir -p "$ICONSET"
 SRC_ICON="apps/photoprint/assets/icon-macos-1024.png"

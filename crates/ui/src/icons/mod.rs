@@ -109,23 +109,24 @@ pub fn app_logo_rgba(px: u32, colors: LogoColors) -> Option<Vec<u8>> {
     Some(svg::unpremultiplied_rgba(&pixmap))
 }
 
-/// The logo as a macOS icon, `px` × `px`: macOS app icons are not edge to edge. The
-/// artwork fills 824/1024 of the canvas (Apple's icon grid), centered, over a soft
-/// shadow; a full-bleed icon looks too big next to other apps in the Dock.
+/// Background of the macOS icon plate: the dark green of the Kahald logo kit.
+pub const MACOS_ICON_BG: [u8; 3] = [0x20, 0x27, 0x1F];
+
+/// The logo as a macOS icon, `px` × `px`. macOS app icons are not edge to edge: on
+/// Apple's icon grid the rounded-square plate fills 824/1024 of the canvas, centered,
+/// over a soft shadow. The plate is the kit's dark green, with the logo (tilted lime
+/// tile and printer) at 600/1024 in its middle.
 pub fn macos_icon_rgba(px: u32) -> Option<Vec<u8>> {
-    let art_px = (px as f32 * 824.0 / 1024.0).round() as u32;
-    let art = app_logo_rgba(art_px, logo_colors())?;
-    let (px, art_px) = (px as usize, art_px as usize);
-    let offset = (px - art_px) / 2;
-    // Shadow: the artwork's alpha, blurred, moved down a little, 30% black.
+    let plate = svg::unpremultiplied_rgba(&svg::macos_plate_pixmap(px, MACOS_ICON_BG)?);
+    let logo_px = (px as f32 * 600.0 / 1024.0).round() as u32;
+    let logo = app_logo_rgba(logo_px, logo_colors())?;
+    let (px, logo_px) = (px as usize, logo_px as usize);
+    // Shadow: the plate's alpha, moved down a little, blurred, 30% black.
     let mut alpha = vec![0.0f32; px * px];
     let shift = px / 100;
-    for y in 0..art_px {
-        for x in 0..art_px {
-            let (dx, dy) = (x + offset, y + offset + shift);
-            if dy < px {
-                alpha[dy * px + dx] = f32::from(art[(y * art_px + x) * 4 + 3]) / 255.0;
-            }
+    for y in shift..px {
+        for x in 0..px {
+            alpha[y * px + x] = f32::from(plate[((y - shift) * px + x) * 4 + 3]) / 255.0;
         }
     }
     let radius = (px / 80).max(1);
@@ -136,24 +137,30 @@ pub fn macos_icon_rgba(px: u32) -> Option<Vec<u8>> {
     for (i, a) in alpha.iter().enumerate() {
         out[i * 4 + 3] = (a * 0.30 * 255.0).round() as u8; // black, 30%
     }
-    // The artwork over the shadow ("source over", straight alpha).
-    for y in 0..art_px {
-        for x in 0..art_px {
-            let src = (y * art_px + x) * 4;
-            let dst = ((y + offset) * px + x + offset) * 4;
-            let sa = f32::from(art[src + 3]) / 255.0;
-            let da = f32::from(out[dst + 3]) / 255.0;
+    draw_over(&mut out, px, &plate, px, 0);
+    draw_over(&mut out, px, &logo, logo_px, (px - logo_px) / 2);
+    Some(out)
+}
+
+/// Draws the square image `src` (`side` × `side`, straight-alpha RGBA) over `dst`
+/// (`dst_side` wide) with its top-left corner at (`offset`, `offset`): "source over".
+fn draw_over(dst: &mut [u8], dst_side: usize, src: &[u8], side: usize, offset: usize) {
+    for y in 0..side {
+        for x in 0..side {
+            let s = (y * side + x) * 4;
+            let d = ((y + offset) * dst_side + x + offset) * 4;
+            let sa = f32::from(src[s + 3]) / 255.0;
+            let da = f32::from(dst[d + 3]) / 255.0;
             let oa = sa + da * (1.0 - sa);
             if oa > 0.0 {
                 for c in 0..3 {
-                    let v = (f32::from(art[src + c]) * sa + f32::from(out[dst + c]) * da * (1.0 - sa)) / oa;
-                    out[dst + c] = v.round() as u8;
+                    let v = (f32::from(src[s + c]) * sa + f32::from(dst[d + c]) * da * (1.0 - sa)) / oa;
+                    dst[d + c] = v.round() as u8;
                 }
             }
-            out[dst + 3] = (oa * 255.0).round() as u8;
+            dst[d + 3] = (oa * 255.0).round() as u8;
         }
     }
-    Some(out)
 }
 
 /// One horizontal and one vertical box blur pass over a `side` × `side` grid.

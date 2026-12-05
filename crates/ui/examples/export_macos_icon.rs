@@ -1,6 +1,6 @@
-//! Writes the 1024 px macOS app icon (`icon-macos-1024.png`): the logo at the size of
-//! Apple's icon grid (824 px of 1024) with a soft shadow. `installer/macos/build-dmg.sh`
-//! scales it down for the .icns.
+//! Writes the 1024 px macOS app icon (`icon-macos-1024.png`): on Apple's icon grid, a
+//! dark green rounded square (824 px of 1024) with a soft shadow and the logo in its
+//! middle. `installer/macos/build-dmg.sh` and `build-mas.sh` scale it down for the .icns.
 //!
 //! Run after changing the logo:
 //! `cargo run -p bpp-ui --example export_macos_icon -- apps/photoprint/assets`
