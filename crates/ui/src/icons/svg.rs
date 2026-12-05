@@ -400,50 +400,92 @@ pub fn rasterize(paths: &[sk::Path], px: u32, stroke_width: f32) -> Option<egui:
     Some(egui::ColorImage::new([px as usize, px as usize], pixels))
 }
 
-/// Colors of the app logo (RGB).
+/// Colors of the app logo (RGB), from the Kahald logo kit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct LogoColors {
+    /// The tile (kit "lime").
     pub tile: [u8; 3],
+    /// The printer glyph (kit "icon ink").
     pub ink: [u8; 3],
-    pub badge: [u8; 3],
-    pub letter: [u8; 3],
+    /// Thin inset border of the tile, so it holds on light backgrounds (kit "charcoal").
+    pub border: Option<[u8; 3]>,
 }
 
-/// The letter "B" of the logo badge, drawn with strokes like a Lucide icon (24 grid).
-const LETTER_B: &str = r#"<path d="M7.5 5.5h5.5a3.25 3.25 0 0 1 0 6.5H7.5z"/><path d="M7.5 12h6.5a3.25 3.25 0 0 1 0 6.5H7.5z"/>"#;
+/// The tile of the Kahald kit in its design units (320 x 340, corner radius 50, quadratic
+/// corners), optionally inset by `d`.
+fn kit_tile(d: f32) -> Option<sk::Path> {
+    let (x0, y0, x1, y1, r) = (d, d, 320.0 - d, 340.0 - d, 50.0);
+    let mut pb = sk::PathBuilder::new();
+    pb.move_to(r, y0);
+    pb.line_to(320.0 - r, y0);
+    pb.quad_to(x1, y0, x1, r);
+    pb.line_to(x1, 340.0 - r);
+    pb.quad_to(x1, y1, 320.0 - r, y1);
+    pb.line_to(r, y1);
+    pb.quad_to(x0, y1, x0, 340.0 - r);
+    pb.line_to(x0, r);
+    pb.quad_to(x0, y0, r, y0);
+    pb.close();
+    pb.finish()
+}
 
-/// The app logo, `px` × `px`: rounded tile, printer (`printer` paths, 24 grid) and a round
-/// "B" badge in the bottom-right corner. Laid out on a 100-unit square, matching the
-/// design canvas: printer at (14, 14) scaled to 58 units, badge centered at (77, 77).
-pub fn app_logo_pixmap(printer: &[sk::Path], px: u32, c: LogoColors) -> Option<sk::Pixmap> {
+fn rrect(x: f32, y: f32, w: f32, h: f32, r: f32) -> Option<sk::Path> {
+    let mut pb = sk::PathBuilder::new();
+    rounded_rect(&mut pb, x, y, w, h, r);
+    pb.finish()
+}
+
+/// The app logo, `px` x `px`, in the style of the Kahald logo kit: a lime rounded tile
+/// tilted with skewY(-8deg), holding a solid printer in ink with a photo coming out of it.
+/// Drawn in the kit's tile units (320 x 340); the tilted tile (320 x 385) is centered
+/// and fills the square's height.
+pub fn app_logo_pixmap(px: u32, c: LogoColors) -> Option<sk::Pixmap> {
     let mut pixmap = sk::Pixmap::new(px, px)?;
-    let k = px as f32 / 100.0;
     let paint = |rgb: [u8; 3]| {
         let mut p = sk::Paint::default();
         p.set_color_rgba8(rgb[0], rgb[1], rgb[2], 255);
         p.anti_alias = true;
         p
     };
-    let unit = sk::Transform::from_scale(k, k);
-    let stroke = |width: f32| sk::Stroke { width, line_cap: sk::LineCap::Round, line_join: sk::LineJoin::Round, ..Default::default() };
+    // The kit's tilt: matrix(1 -0.140540835 0 1 0 22.486533552), i.e. skewY(-8deg) with
+    // the tile's center (160, 170) left in place.
+    let skew = sk::Transform::from_row(1.0, -0.140_540_84, 0.0, 1.0, 0.0, 22.486_534);
+    let half = px as f32 / 2.0;
+    let s = px as f32 / 385.0;
+    let at = sk::Transform::from_translate(half, half).pre_scale(s, s).pre_translate(-160.0, -170.0).pre_concat(skew);
+    let fill = |pixmap: &mut sk::Pixmap, path: Option<sk::Path>, rgb: [u8; 3]| {
+        if let Some(path) = path {
+            pixmap.fill_path(&path, &paint(rgb), sk::FillRule::Winding, at, None);
+        }
+    };
 
-    let mut pb = sk::PathBuilder::new();
-    rounded_rect(&mut pb, 0.0, 0.0, 100.0, 100.0, 22.0);
-    pixmap.fill_path(&pb.finish()?, &paint(c.tile), sk::FillRule::Winding, unit, None);
-
-    let printer_at = unit.pre_translate(14.0, 14.0).pre_scale(58.0 / 24.0, 58.0 / 24.0);
-    for p in printer {
-        pixmap.stroke_path(p, &paint(c.ink), &stroke(2.0), printer_at, None);
+    // Tile; on light backgrounds the kit adds a border of 1/64 of the tile width.
+    match c.border {
+        Some(border) => {
+            fill(&mut pixmap, kit_tile(0.0), border);
+            fill(&mut pixmap, kit_tile(5.0), c.tile);
+        }
+        None => fill(&mut pixmap, kit_tile(0.0), c.tile),
     }
 
-    // Badge with a ring of the tile color, so it stands apart from the printer behind it.
-    for (r, rgb) in [(23.5, c.tile), (18.5, c.badge)] {
-        let circle = sk::PathBuilder::from_circle(77.0, 77.0, r)?;
-        pixmap.fill_path(&circle, &paint(rgb), sk::FillRule::Winding, unit, None);
-    }
-    let letter_at = unit.pre_translate(59.6, 60.2).pre_scale(1.4, 1.4);
-    for p in parse(LETTER_B).ok()? {
-        pixmap.stroke_path(&p, &paint(c.letter), &stroke(2.6), letter_at, None);
+    // Printer: paper tray on top, body, status light.
+    fill(&mut pixmap, rrect(104.0, 60.0, 112.0, 80.0, 12.0), c.ink);
+    fill(&mut pixmap, rrect(58.0, 116.0, 204.0, 122.0, 30.0), c.ink);
+    fill(&mut pixmap, sk::PathBuilder::from_circle(224.0, 152.0, 11.0), c.tile);
+    // The printed photo, cut out of the body by a gap in the tile color.
+    fill(&mut pixmap, rrect(86.0, 184.0, 148.0, 112.0, 18.0), c.tile);
+    fill(&mut pixmap, rrect(100.0, 198.0, 120.0, 86.0, 8.0), c.ink);
+    // On the photo: mountains and a sun, left out at small sizes where they would blur.
+    if px >= 48 {
+        let mut pb = sk::PathBuilder::new();
+        pb.move_to(112.0, 272.0);
+        pb.line_to(146.0, 232.0);
+        pb.line_to(168.0, 256.0);
+        pb.line_to(184.0, 240.0);
+        pb.line_to(208.0, 272.0);
+        pb.close();
+        fill(&mut pixmap, pb.finish(), c.tile);
+        fill(&mut pixmap, sk::PathBuilder::from_circle(188.0, 216.0, 9.0), c.tile);
     }
     Some(pixmap)
 }
