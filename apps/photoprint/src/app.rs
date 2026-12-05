@@ -137,6 +137,7 @@ impl App {
             Ok("dark") => settings.theme = ThemeMode::Dark,
             _ => {}
         }
+        settings.theme = settings.theme.resolve(cc.egui_ctx.system_theme());
         cc.egui_ctx.set_theme(settings.theme.preference());
         // BPP_LANG=vi|en forces a language (used for demo screenshots).
         match std::env::var("BPP_LANG").as_deref() {
