@@ -345,13 +345,12 @@ fn draw_about_button(app: &mut App, ui: &mut Ui, full: Rect) {
         });
 }
 
-/// Light / dark / system theme switch, shown next to the info button.
+/// Light / dark theme switch, shown next to the info button.
 fn theme_switch(app: &mut App, ui: &mut Ui) {
     let pal = theme::palette(ui.ctx());
     let options = [
         (ThemeMode::Light, icons::SUN, "Giao diện sáng"),
         (ThemeMode::Dark, icons::MOON, "Giao diện tối"),
-        (ThemeMode::System, icons::MONITOR, if cfg!(target_os = "macos") { "Theo cài đặt của macOS" } else { "Theo cài đặt của Windows" }),
     ];
     for (mode, icon, hint) in options {
         let selected = app.theme_mode == mode;
