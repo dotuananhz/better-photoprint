@@ -59,10 +59,11 @@ Bundled third-party assets (data, not code): [Lucide](https://lucide.dev) icons 
 
 ## App icon
 
-The logo (a solid printer printing a photo, on the lime, 8° tilted tile of the Kahald logo kit) is drawn in code by `bpp_ui::icons::app_logo_rgba`, which the window icon, the toolbar and the About dialog all use. The `.exe` icon is `apps/photoprint/assets/app.ico`, embedded by `apps/photoprint/build.rs`. After changing the logo, regenerate the files:
+The logo (a solid printer printing a photo, on the lime, 8° tilted tile of the Kahald logo kit) is drawn in code by `bpp_ui::icons::app_logo_rgba`, which the window icon, the toolbar and the About dialog all use. The `.exe` icon is `apps/photoprint/assets/app.ico`, embedded by `apps/photoprint/build.rs`. On macOS the icon (`apps/photoprint/assets/icon-macos-1024.png`, also the Dock icon while the app runs) follows Apple's icon grid: a rounded square in the kit's dark green (`#20271F`) with the logo in its middle, drawn by `bpp_ui::icons::macos_icon_rgba`. After changing the logo, regenerate the files:
 
 ```powershell
 cargo run -p bpp-ui --example export_logo -- apps/photoprint/assets
+cargo run -p bpp-ui --example export_macos_icon -- apps/photoprint/assets
 ```
 
 ## Releases
