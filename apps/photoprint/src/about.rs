@@ -18,6 +18,9 @@ pub const EULA: &str = include_str!("../../../LICENSE.md");
 /// Built for the Microsoft Store (BPP_STORE set at build time): licensing and
 /// updates go through the Store.
 pub const STORE_BUILD: bool = option_env!("BPP_STORE").is_some();
+/// Built for the Mac App Store (BPP_MAS set at build time): the App Store sells the
+/// app and installs its updates.
+pub const MAS_BUILD: bool = option_env!("BPP_MAS").is_some();
 
 /// Version: taken from the tag when GitHub Actions builds a release (BPP_VERSION),
 /// otherwise the version in Cargo.toml.
@@ -84,6 +87,8 @@ fn body(app: &mut App, ui: &mut Ui) {
     ui.add_space(6.0);
     let updates = if STORE_BUILD {
         tr("Bản cài từ Microsoft Store tự động cập nhật qua Store.", "Updates are installed by the Microsoft Store.")
+    } else if MAS_BUILD {
+        tr("Bản cài từ Mac App Store tự động cập nhật qua App Store.", "Updates are installed by the Mac App Store.")
     } else {
         tr("Bản dựng thử nghiệm, không có dùng thử/mua và không tự cập nhật.", "Test build: no trial or purchase, no automatic updates.")
     };

@@ -142,3 +142,64 @@ jobs:
           name: macos
           path: dist/*.dmg
           if-no-files-found: error
+
+  # Mac App Store package (.pkg, sandboxed, signed with the Apple Distribution certificates).
+  # Download it from the run's artifacts and upload it to App Store Connect with Transporter.
+  # Skipped until the MAS_* secrets exist; how to create them: CONTRIBUTING.md,
+  # "Mac App Store".
+  macos-appstore:
+    runs-on: macos-latest
+    env:
+      MAS_CERTIFICATE: ${{ secrets.MAS_CERTIFICATE }}
+      MAS_CERTIFICATE_PASSWORD: ${{ secrets.MAS_CERTIFICATE_PASSWORD }}
+      MAS_PROVISION_PROFILE_B64: ${{ secrets.MAS_PROVISION_PROFILE }}
+      MAS_TEAM_ID: ${{ secrets.MAS_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.MAS_CERTIFICATE != ''
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+      - uses: dtolnay/rust-toolchain@stable
+        if: env.MAS_CERTIFICATE != ''
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        if: env.MAS_CERTIFICATE != ''
+
+      # MAS_CERTIFICATE is a .p12 (base64) holding both the app and the installer
+      # distribution certificates with their private key.
+      - name: Signing setup
+        if: env.MAS_CERTIFICATE != ''
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/mas.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
+          echo "$MAS_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/mas.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/mas.p12" -P "$MAS_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple:,productbuild: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/mas.p12"
+          APP_ID="$(security find-identity -v "$KEYCHAIN" | grep -oE '"(Apple Distribution|3rd Party Mac Developer Application): [^"]*"' | head -1 | tr -d '"')"
+          PKG_ID="$(security find-identity -v "$KEYCHAIN" | grep -oE '"(Mac Installer Distribution|3rd Party Mac Developer Installer): [^"]*"' | head -1 | tr -d '"')"
+          if [ -z "$APP_ID" ] || [ -z "$PKG_ID" ]; then echo "MAS_CERTIFICATE needs an app and an installer distribution identity"; exit 1; fi
+          echo "MAS_APP_IDENTITY=$APP_ID" >> "$GITHUB_ENV"
+          echo "MAS_INSTALLER_IDENTITY=$PKG_ID" >> "$GITHUB_ENV"
+          echo "$MAS_PROVISION_PROFILE_B64" | base64 --decode > "$RUNNER_TEMP/mas.provisionprofile"
+          echo "MAS_PROVISION_PROFILE=$RUNNER_TEMP/mas.provisionprofile" >> "$GITHUB_ENV"
+
+      - name: Package
+        if: env.MAS_CERTIFICATE != ''
+        env:
+          BPP_VERSION: ${{ env.TAG }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: ./installer/macos/build-mas.sh "$TAG"
+
+      - uses: actions/upload-artifact@v4
+        if: env.MAS_CERTIFICATE != ''
+        with:
+          name: macos-appstore
+          path: dist/*.pkg
+          retention-days: 14
+          if-no-files-found: error

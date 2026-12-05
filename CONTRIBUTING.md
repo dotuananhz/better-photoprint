@@ -133,6 +133,19 @@ $env:BPP_STORE = "1"; cargo build --release -p better-photoprint; Remove-Item En
 ./installer/msix/build-msix.ps1 -Version 0.2.0   # writes dist\BetterPhotoPrint-0.2.0-Store.msix
 ```
 
+## Mac App Store
+
+The macOS app is sold on the Mac App Store as a paid app (Apple handles payment and updates; there is no trial or purchase code in the app). `installer/macos/build-mas.sh` builds the sandboxed package (`entitlements-mas.plist`), and the release workflow's `macos-appstore` job runs it when these repository secrets exist:
+
+| Secret | What |
+| --- | --- |
+| `MAS_CERTIFICATE` | base64 of a .p12 with the "Apple Distribution" (or "3rd Party Mac Developer Application") and "Mac Installer Distribution" (or "3rd Party Mac Developer Installer") certificates and their private key |
+| `MAS_CERTIFICATE_PASSWORD` | the .p12 password |
+| `MAS_PROVISION_PROFILE` | base64 of the Mac App Store provisioning profile for the app's App ID |
+| `MAS_TEAM_ID` | the 10-character Team ID |
+
+The App ID (bundle ID) is `com.kahaldteam.betterphotoprint` unless `MAS_BUNDLE_ID` says otherwise. Upload the `.pkg` from the run's `macos-appstore` artifact with the Transporter app.
+
 ## Demo mode (automatic screenshots)
 
 ```powershell
