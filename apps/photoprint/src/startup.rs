@@ -14,6 +14,7 @@
 //! The launcher only runs on Windows; elsewhere the app starts directly with wgpu.
 //! `BPP_RENDERER=glow|wgpu` runs the app directly with that renderer (no launcher).
 
+use bpp_core::{tr, trf};
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -103,7 +104,7 @@ fn supervise() -> i32 {
     let pref = std::fs::read_to_string(pref_path()).unwrap_or_default();
     let order = if pref.trim() == "glow" { ["glow", "wgpu"] } else { ["wgpu", "glow"] };
     let Ok(exe) = std::env::current_exe() else {
-        fatal("Không tìm thấy đường dẫn của chương trình.");
+        fatal(tr("Không tìm thấy đường dẫn của chương trình.", "Could not find the program's path."));
         return 1;
     };
     for name in order {
@@ -128,12 +129,15 @@ fn supervise() -> i32 {
         if became_stable(name, started) {
             // It ran fine and then died: an app bug, not a renderer problem.
             log(&format!("the app stopped unexpectedly (exit code {code})"));
-            fatal(&format!("Better PhotoPrint đã dừng đột ngột (mã lỗi {code})."));
+            fatal(&trf!("Better PhotoPrint đã dừng đột ngột (mã lỗi {code}).", "Better PhotoPrint stopped unexpectedly (exit code {code})."));
             return 1;
         }
         log(&format!("{name} failed during startup (exit code {code}), trying the next renderer"));
     }
-    fatal("Không khởi động được giao diện với cả DirectX 12 / Vulkan và OpenGL.\nHãy thử cập nhật driver card đồ hoạ.");
+    fatal(tr(
+        "Không khởi động được giao diện với cả DirectX 12 / Vulkan và OpenGL.\nHãy thử cập nhật driver card đồ hoạ.",
+        "Could not start the interface with DirectX 12 / Vulkan or OpenGL.\nTry updating your graphics driver.",
+    ));
     1
 }
 
@@ -173,9 +177,11 @@ pub fn mark_running() {
 /// Tell the user the app could not run, with the error and where the log is.
 pub fn fatal(error: &str) {
     log(&format!("fatal: {error}"));
-    let text = format!(
-        "Better PhotoPrint gặp lỗi và không thể tiếp tục.\n\n{error}\n\nChi tiết được ghi trong:\n{}\n\nHãy gửi file này khi báo lỗi.",
-        log_path().display()
+    let log_file = log_path();
+    let log_file = log_file.display();
+    let text = trf!(
+        "Better PhotoPrint gặp lỗi và không thể tiếp tục.\n\n{error}\n\nChi tiết được ghi trong:\n{log_file}\n\nHãy gửi file này khi báo lỗi.",
+        "Better PhotoPrint ran into an error and cannot continue.\n\n{error}\n\nDetails are in:\n{log_file}\n\nPlease send this file when reporting the problem."
     );
     bpp_print_win::show_error_box("Better PhotoPrint", &text);
 }

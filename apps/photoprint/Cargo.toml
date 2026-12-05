@@ -27,6 +27,16 @@ rfd = { workspace = true }
 pollster = "1"
 raw-window-handle = { workspace = true }
 
+sys-locale = "0.3"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Foundation",
+    "Services_Store",
+    "Win32_System_Com",
+    "Win32_UI_Shell",
+] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSResponder", "NSView", "NSWindow", "NSControl", "NSButton"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry", "NSThread"] }

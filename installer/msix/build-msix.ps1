@@ -54,7 +54,7 @@ try {
 
 # Index the scale/targetsize logo variants into resources.pri.
 $priConfig = Join-Path $root 'target\msix-priconfig.xml'
-& $makepri createconfig /cf $priConfig /dq vi-VN /pv 10.0.0 /o | Out-Host
+& $makepri createconfig /cf $priConfig /dq en-US /pv 10.0.0 /o | Out-Host
 if ($LASTEXITCODE -ne 0) { throw "makepri createconfig failed with exit code $LASTEXITCODE" }
 # The default config splits scale variants into resources.scale-*.pri for resource packs,
 # which only a bundle has: drop <packaging> so one resources.pri holds every variant.

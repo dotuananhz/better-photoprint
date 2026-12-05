@@ -104,7 +104,7 @@ impl Document {
         let name = path
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| format!("Ảnh {id}"));
+            .unwrap_or_else(|| crate::trf!("Ảnh {id}", "Photo {id}"));
         self.photos.push(PhotoMeta { id, path, name, width: 0, height: 0 });
         id
     }

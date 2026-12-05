@@ -7,7 +7,7 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.95"
 publish = false
-license = "PolyForm-Noncommercial-1.0.0"
+license = "LicenseRef-Proprietary"
 
 [workspace.dependencies]
 bpp-core = { path = "crates/core" }

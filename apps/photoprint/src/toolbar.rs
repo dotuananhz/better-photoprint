@@ -1,7 +1,7 @@
 //! Top toolbar: paper size, orientation, layout, margins, undo, Print.
 
 use crate::app::{Action, App};
-use bpp_core::{GridLayout, LayoutPreset, Orientation, PaperSize};
+use bpp_core::{tr, trf, trn, GridLayout, LayoutPreset, Orientation, PaperSize};
 use bpp_ui::widgets::{icon_button, layout_thumbnail, muted_text, window_controls, window_drag_area};
 use bpp_ui::{icons, popover_header, theme, Button, ButtonVariant, Popover, Select, Separator, Switch, Tabs};
 use egui::{Align, Layout, Rect, Ui};
@@ -52,17 +52,22 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                     ui.add_space(8.0);
                     ui.spacing_mut().item_spacing.x = 8.0;
                     let pages = app.doc.printable_pages().len();
-                    let tip = if pages > 0 { format!("In {pages} trang ({})", shortcut("P")) } else { format!("In ({})", shortcut("P")) };
-                    if bpp_ui::tooltip(ui.add(Button::new("In").icon(icons::PRINTER)), &tip).clicked() {
+                    let key = shortcut("P");
+                    let tip = if pages > 0 {
+                        trn!(pages, "In {pages} trang ({key})", "Print {pages} page ({key})", "Print {pages} pages ({key})")
+                    } else {
+                        trf!("In ({key})", "Print ({key})")
+                    };
+                    if bpp_ui::tooltip(ui.add(Button::new(tr("In", "Print")).icon(icons::PRINTER)), &tip).clicked() {
                         app.push(Action::OpenPrint);
                     }
                     ui.add_enabled_ui(app.can_redo(), |ui| {
-                        if icon_button(ui, icons::REDO_2, &format!("Làm lại ({})", if cfg!(target_os = "macos") { "⇧⌘Z".into() } else { shortcut("Y") })).clicked() {
+                        if icon_button(ui, icons::REDO_2, &format!("{} ({})", tr("Làm lại", "Redo"), if cfg!(target_os = "macos") { "⇧⌘Z".into() } else { shortcut("Y") })).clicked() {
                             app.push(Action::Redo);
                         }
                     });
                     ui.add_enabled_ui(app.can_undo(), |ui| {
-                        if icon_button(ui, icons::UNDO_2, &format!("Hoàn tác ({})", shortcut("Z"))).clicked() {
+                        if icon_button(ui, icons::UNDO_2, &format!("{} ({})", tr("Hoàn tác", "Undo"), shortcut("Z"))).clicked() {
                             app.push(Action::Undo);
                         }
                     });
@@ -72,7 +77,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
 }
 
 fn paper_controls(app: &mut App, ui: &mut Ui) {
-    label(ui, "Khổ giấy");
+    label(ui, tr("Khổ giấy", "Paper"));
     let labels: Vec<String> = PaperSize::ALL.iter().map(|p| p.label()).collect();
     let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
     let mut idx = PaperSize::ALL.iter().position(|p| *p == app.doc.setup.paper).unwrap_or(0);
@@ -83,13 +88,13 @@ fn paper_controls(app: &mut App, ui: &mut Ui) {
         Orientation::Portrait => 0,
         Orientation::Landscape => 1,
     };
-    if ui.add(Tabs::new(&mut o, &["Dọc", "Ngang"])).changed() {
+    if ui.add(Tabs::new(&mut o, &[tr("Dọc", "Portrait"), tr("Ngang", "Landscape")])).changed() {
         app.push(Action::SetOrientation(if o == 0 { Orientation::Portrait } else { Orientation::Landscape }));
     }
 }
 
 fn spacing_controls(app: &mut App, ui: &mut Ui) {
-    label(ui, "Lề");
+    label(ui, tr("Lề", "Margin"));
     let labels: Vec<String> = MARGINS.iter().map(|m| format!("{m} mm")).collect();
     let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
     let mut i = nearest(&MARGINS, app.doc.setup.margin_mm);
@@ -100,7 +105,7 @@ fn spacing_controls(app: &mut App, ui: &mut Ui) {
     // Spacing between cells only matters once the page has 2 or more cells.
     let split = app.current_layout().cells.len() > 1;
     ui.add_enabled_ui(split, |ui| {
-        label(ui, "Khoảng cách");
+        label(ui, tr("Khoảng cách", "Spacing"));
         let labels: Vec<String> = GAPS.iter().map(|m| format!("{m} mm")).collect();
         let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
         let mut i = nearest(&GAPS, app.doc.setup.gap_mm);
@@ -109,7 +114,10 @@ fn spacing_controls(app: &mut App, ui: &mut Ui) {
             app.push(Action::SetGap(GAPS[i]));
         }
         if !split {
-            resp.on_disabled_hover_text("Chia trang thành nhiều ô để chỉnh khoảng cách giữa các ô");
+            resp.on_disabled_hover_text(tr(
+                "Chia trang thành nhiều ô để chỉnh khoảng cách giữa các ô",
+                "Split the page into several cells to set the spacing between them",
+            ));
         }
     });
 }
@@ -142,9 +150,9 @@ fn to_rects(layout: &GridLayout) -> Vec<Rect> {
 }
 
 fn layout_button(app: &mut App, ui: &mut Ui) {
-    let name = app.current_layout().name.clone();
+    let name = app.current_layout().label();
     let resp = ui.add(
-        Button::new(format!("Chia ô: {name}"))
+        Button::new(trf!("Chia ô: {name}", "Layout: {name}"))
             .icon(icons::LAYOUT_GRID)
             .variant(ButtonVariant::Outline)
             .has_popup(false),
@@ -158,7 +166,11 @@ fn layout_button(app: &mut App, ui: &mut Ui) {
     let aspect = w / h;
     let current = app.current_layout().clone();
     Popover::new(&resp).width(436.0).show(|ui| {
-        popover_header(ui, "Chia khổ giấy", "Chọn cách chia trang thành các ô ảnh.");
+        popover_header(
+            ui,
+            tr("Chia khổ giấy", "Page layout"),
+            tr("Chọn cách chia trang thành các ô ảnh.", "Choose how to split the page into photo cells."),
+        );
         ui.add_space(10.0);
         egui::Grid::new("layout-grid").spacing([8.0, 8.0]).show(ui, |ui| {
             for (i, preset) in LayoutPreset::ALL.iter().enumerate() {
@@ -166,7 +178,7 @@ fn layout_button(app: &mut App, ui: &mut Ui) {
                 let selected = layout.cells == current.cells
                     && layout.row_weights == current.row_weights
                     && layout.col_weights == current.col_weights;
-                if layout_thumbnail(ui, &to_rects(&layout), aspect, selected, &layout.name).clicked() {
+                if layout_thumbnail(ui, &to_rects(&layout), aspect, selected, &layout.label()).clicked() {
                     app.push(Action::SetLayout(layout, app.layout_ui.apply_all));
                 }
                 if i % 4 == 3 {
@@ -178,12 +190,12 @@ fn layout_button(app: &mut App, ui: &mut Ui) {
         ui.add(Separator::new());
         ui.add_space(8.0);
         ui.horizontal(|ui| {
-            muted_text(ui, "Tuỳ chỉnh");
+            muted_text(ui, tr("Tuỳ chỉnh", "Custom"));
             let lu = &mut app.layout_ui;
-            ui.add(egui::DragValue::new(&mut lu.custom_rows).range(1..=8).suffix(" hàng"));
+            ui.add(egui::DragValue::new(&mut lu.custom_rows).range(1..=8).suffix(tr(" hàng", " rows")));
             ui.label("×");
-            ui.add(egui::DragValue::new(&mut lu.custom_cols).range(1..=8).suffix(" cột"));
-            if ui.add(Button::new("Áp dụng").variant(ButtonVariant::Secondary)).clicked() {
+            ui.add(egui::DragValue::new(&mut lu.custom_cols).range(1..=8).suffix(tr(" cột", " columns")));
+            if ui.add(Button::new(tr("Áp dụng", "Apply")).variant(ButtonVariant::Secondary)).clicked() {
                 let layout = GridLayout::uniform(lu.custom_rows, lu.custom_cols);
                 app.push(Action::SetLayout(layout, app.layout_ui.apply_all));
             }
@@ -191,7 +203,7 @@ fn layout_button(app: &mut App, ui: &mut Ui) {
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             ui.add(Switch::new(&mut app.layout_ui.apply_all));
-            ui.label("Áp dụng cho tất cả các trang");
+            ui.label(tr("Áp dụng cho tất cả các trang", "Apply to all pages"));
         });
     });
 }

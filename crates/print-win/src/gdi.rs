@@ -7,7 +7,7 @@ use crate::{
     mm_to_device, render_pixels, Capabilities, PageMetrics, PrintError, PrintPage, PrintSettings,
     PrinterInfo,
 };
-use bpp_core::{Orientation, PageSetup, RectMm};
+use bpp_core::{tr, Orientation, PageSetup, RectMm};
 use std::sync::atomic::{AtomicBool, Ordering};
 use windows::core::{PCWSTR, PWSTR};
 use windows::Win32::Foundation::HWND;
@@ -204,7 +204,7 @@ fn build_devmode(p: &Printer, s: &PrintSettings) -> Result<DevMode, PrintError> 
         Some(bytes) => p.devmode(Some(&DevMode::from_bytes(bytes)), None, false)?,
         None => p.devmode(None, None, false)?,
     }
-    .ok_or_else(|| PrintError::Other("Driver không trả về thiết lập".into()))?;
+    .ok_or_else(|| PrintError::Other(tr("Driver không trả về thiết lập", "The printer driver returned no settings").into()))?;
     let mut dm = base;
     {
         let d = dm.dm();
@@ -247,7 +247,7 @@ fn build_devmode(p: &Printer, s: &PrintSettings) -> Result<DevMode, PrintError> 
         d.dmFields = fields;
     }
     p.devmode(Some(&dm), None, false)?
-        .ok_or_else(|| PrintError::Other("Driver từ chối thiết lập".into()))
+        .ok_or_else(|| PrintError::Other(tr("Driver từ chối thiết lập", "The printer driver rejected the settings").into()))
 }
 
 pub fn edit_driver_settings(hwnd: isize, s: &mut PrintSettings) -> Result<bool, PrintError> {

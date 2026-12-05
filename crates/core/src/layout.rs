@@ -2,6 +2,7 @@
 //! several rows or columns (like Windows 11 Snap Layouts).
 
 use crate::geometry::RectMm;
+use crate::i18n::tr;
 use serde::{Deserialize, Serialize};
 
 /// One cell in the grid.
@@ -25,7 +26,7 @@ impl CellSpec {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct GridLayout {
-    /// Display name, e.g. "2 hàng" or "3 × 2".
+    /// Name in the language it was created in; show [`GridLayout::label`] instead.
     pub name: String,
     pub row_weights: Vec<f32>,
     pub col_weights: Vec<f32>,
@@ -44,19 +45,28 @@ impl GridLayout {
                 cells.push(CellSpec::at(r, c));
             }
         }
-        let n = rows as usize * cols as usize;
-        let name = match (rows, cols) {
-            (1, 1) => "1 ô".to_string(),
-            (1, c) => format!("{c} cột"),
-            (r, 1) => format!("{r} hàng"),
-            _ => format!("{n} ô ({rows} × {cols})"),
-        };
         Self {
-            name,
+            name: uniform_label(rows as usize, cols as usize),
             row_weights: vec![1.0; rows as usize],
             col_weights: vec![1.0; cols as usize],
             cells,
         }
+    }
+
+    /// Name shown in the UI, in the current language. Built from the grid's shape,
+    /// so a layout saved under one language reads correctly in the other; falls
+    /// back to the stored `name` for shapes that are not known.
+    pub fn label(&self) -> String {
+        let same = |o: &GridLayout| o.cells == self.cells && o.row_weights == self.row_weights && o.col_weights == self.col_weights;
+        if same(&GridLayout::uniform(self.rows() as u8, self.cols() as u8)) {
+            return uniform_label(self.rows(), self.cols());
+        }
+        for preset in LayoutPreset::ALL {
+            if same(&preset.layout()) {
+                return preset.layout().name;
+            }
+        }
+        self.name.clone()
     }
 
     pub fn rows(&self) -> usize {
@@ -98,6 +108,17 @@ impl GridLayout {
     }
 }
 
+/// Name of a uniform `rows` x `cols` grid in the current language.
+fn uniform_label(rows: usize, cols: usize) -> String {
+    let n = rows * cols;
+    match (rows, cols) {
+        (1, 1) => tr("1 ô", "1 cell").to_string(),
+        (1, c) => crate::trf!("{c} cột", "{c} columns"),
+        (r, 1) => crate::trf!("{r} hàng", "{r} rows"),
+        _ => crate::trf!("{n} ô ({rows} × {cols})", "{n} cells ({rows} × {cols})"),
+    }
+}
+
 /// Split `[start, start + len]` into weighted tracks separated by `gap`.
 /// Returns (start, length) of each track.
 fn tracks(start: f32, len: f32, gap: f32, weights: &[f32]) -> Vec<(f32, f32)> {
@@ -117,7 +138,7 @@ fn tracks(start: f32, len: f32, gap: f32, weights: &[f32]) -> Vec<(f32, f32)> {
     out
 }
 
-/// Built-in layouts in the "Chia ô" (layout) panel.
+/// Built-in layouts in the layout panel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LayoutPreset {
     Single,
@@ -157,8 +178,8 @@ impl LayoutPreset {
         };
         match self {
             LayoutPreset::Single => GridLayout::uniform(1, 1),
-            LayoutPreset::TwoCols => named(GridLayout::uniform(1, 2), "2 cột"),
-            LayoutPreset::TwoRows => named(GridLayout::uniform(2, 1), "2 hàng"),
+            LayoutPreset::TwoCols => named(GridLayout::uniform(1, 2), tr("2 cột", "2 columns")),
+            LayoutPreset::TwoRows => named(GridLayout::uniform(2, 1), tr("2 hàng", "2 rows")),
             LayoutPreset::OnePlusTwo => GridLayout {
                 name: "1 + 2".into(),
                 row_weights: vec![1.0, 1.0],
@@ -172,7 +193,7 @@ impl LayoutPreset {
                 cells: vec![CellSpec::at(0, 0), CellSpec::span(0, 1, 2, 1), CellSpec::at(1, 0)],
             },
             LayoutPreset::SplitTwoOne => GridLayout {
-                name: "Lệch 2 : 1".into(),
+                name: tr("Lệch 2 : 1", "Split 2 : 1").into(),
                 row_weights: vec![1.0],
                 col_weights: vec![2.0, 1.0],
                 cells: vec![CellSpec::at(0, 0), CellSpec::at(0, 1)],
@@ -228,5 +249,15 @@ mod tests {
             .layout()
             .cell_rects(RectMm::new(0.0, 0.0, 300.0, 100.0), 0.0);
         assert!(approx(rects[0].w, 200.0) && approx(rects[1].w, 100.0));
+    }
+
+    #[test]
+    fn label_follows_language() {
+        let mut saved = LayoutPreset::TwoRows.layout();
+        saved.name = "2 hàng".into();
+        crate::i18n::set_lang(crate::i18n::Lang::En);
+        assert_eq!(saved.label(), "2 rows");
+        assert_eq!(LayoutPreset::SplitTwoOne.layout().label(), "Split 2 : 1");
+        assert_eq!(GridLayout::uniform(3, 2).label(), "6 cells (3 × 2)");
     }
 }

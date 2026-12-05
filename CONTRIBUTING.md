@@ -1,6 +1,6 @@
 # Contributing to Better PhotoPrint
 
-Better PhotoPrint is a Windows and macOS app written in Rust with [egui](https://github.com/emilk/egui).
+Better PhotoPrint (proprietary, source private) is a Windows and macOS app written in Rust with [egui](https://github.com/emilk/egui).
 
 ## Build and run
 
@@ -26,7 +26,7 @@ cargo run -p bpp-print-win --example printers -- A4            # or A5, A6, Lett
 cargo run -p bpp-print-win --example printers -- 10x15 --print  # first printer, or --print <name>
 ```
 
-Without a printer, `BPP_PDF_PRINTER=<folder> cargo run -p better-photoprint` adds a "PDF (thử nghiệm)" printer that writes each job to that folder as the PDF a real printer would receive. For the whole path through CUPS, Homebrew's `cups` package has a fake network printer, which macOS finds by itself:
+Without a printer, `BPP_PDF_PRINTER=<folder> cargo run -p better-photoprint` adds a "PDF (test)" printer that writes each job to that folder as the PDF a real printer would receive. For the whole path through CUPS, Homebrew's `cups` package has a fake network printer, which macOS finds by itself:
 
 ```bash
 brew install cups
@@ -136,11 +136,13 @@ $env:BPP_STORE = "1"; cargo build --release -p better-photoprint; Remove-Item En
 ## Demo mode (automatic screenshots)
 
 ```powershell
-$env:BPP_DEMO="C:\sample-photos"; $env:BPP_SCREENSHOT="shot.png"; $env:BPP_SCENE="main"   # main | layout | cell | print | printjob | select | about | toast | stress | empty
+$env:BPP_DEMO="C:\sample-photos"; $env:BPP_SCREENSHOT="shot.png"; $env:BPP_SCENE="main"   # main | layout | cell | print | printjob | select | about | purchase | toast | stress | empty
 $env:BPP_THEME="dark"   # optional: light | dark
+$env:BPP_LANG="vi"      # optional: en | vi (default: the system language, English if it is not Vietnamese)
+$env:BPP_LICENSE="trial:5"   # optional: fake the license: trial:<days> | expired | full (BPP_SCENE=purchase shows the buy dialog)
 cargo run -p better-photoprint
 ```
 
 ## License
 
-By contributing you agree that your contribution is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE.md), like the rest of the project.
+The code is proprietary and private to Kahald Team. By contributing you agree that your contribution belongs to Kahald Team and is covered by the [End User License Agreement](LICENSE.md) like the rest of the project.

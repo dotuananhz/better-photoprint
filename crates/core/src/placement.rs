@@ -21,7 +21,7 @@ impl FitMode {
         match self {
             FitMode::Fit => "Fit",
             FitMode::Fill => "Fill",
-            FitMode::Stretch => "Kéo giãn",
+            FitMode::Stretch => crate::i18n::tr("Kéo giãn", "Stretch"),
         }
     }
 }

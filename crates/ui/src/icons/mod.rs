@@ -48,6 +48,7 @@ icons! {
     ROTATE_CCW = "rotate-ccw",
     ROTATE_CW = "rotate-cw",
     SETTINGS_2 = "settings-2",
+    SHOPPING_CART = "shopping-cart",
     SHRINK = "shrink",
     STRETCH_HORIZONTAL = "stretch-horizontal",
     TRASH_2 = "trash-2",

@@ -1,75 +1,88 @@
-# PolyForm Noncommercial License 1.0.0
+# Better PhotoPrint End User License Agreement
 
-<https://polyformproject.org/licenses/noncommercial/1.0.0>
+Copyright © 2026 Kahald Team. All rights reserved.
 
-Required Notice: Copyright Kahald Team (https://github.com/dotuananhz/better-photoprint)
+This End User License Agreement ("Agreement") is between you and Kahald Team
+("we", "us") and covers the Better PhotoPrint software, including its updates
+and documentation (the "Software"). By installing or using the Software, you
+agree to this Agreement. If you do not agree, do not install or use it.
 
-## Acceptance
+## 1. License
 
-In order to get any license under these terms, you must agree to them as both strict obligations and conditions to all your licenses.
+The Software is licensed, not sold. Subject to this Agreement, we grant you a
+non-exclusive, non-transferable license to install and use the Software:
 
-## Copyright License
+- during a free trial period, if one is offered where you obtained the
+  Software; and
+- after you pay the license fee, for as long as you comply with this Agreement
+  (a "lifetime" license, which covers the Software's future updates offered
+  through the same store).
 
-The licensor grants you a copyright license for the software to do everything you might do with the software that would otherwise infringe the licensor's copyright in it for any permitted purpose.  However, you may only distribute the software according to [Distribution License](#distribution-license) and make changes or new works based on the software according to [Changes and New Works License](#changes-and-new-works-license).
+The number of devices you may install the Software on is set by the store you
+obtained it from (for example, the Microsoft Store or the Mac App Store).
 
-## Distribution License
+## 2. Trial
 
-The licensor grants you an additional copyright license to distribute copies of the software.  Your license to distribute covers distributing the software with changes and new works permitted by [Changes and New Works License](#changes-and-new-works-license).
+When the trial period ends, features of the Software (such as printing) may
+stop working until you buy a license.
 
-## Notices
+## 3. Restrictions
 
-You must ensure that anyone who gets a copy of any part of the software from you also gets a copy of these terms or the URL for them above, as well as copies of any plain-text lines beginning with `Required Notice:` that the licensor provided with the software.  For example:
+Except as expressly allowed by this Agreement or by applicable law that cannot
+be waived, you may not:
 
-> Required Notice: Copyright Yoyodyne, Inc. (http://example.com)
+- copy, distribute, rent, lease, lend, sell, sublicense or otherwise make the
+  Software available to others;
+- reverse engineer, decompile or disassemble the Software;
+- remove or bypass any license check, trial limit or other technical
+  protection in the Software;
+- modify the Software or create works based on it;
+- remove or change any copyright or proprietary notice.
 
-## Changes and New Works License
+## 4. Ownership
 
-The licensor grants you an additional copyright license to make changes and new works based on the software for any permitted purpose.
+The Software, its source code and all copies are owned by Kahald Team and are
+protected by copyright and other laws. We reserve all rights not expressly
+granted to you.
 
-## Patent License
+## 5. Third-party components
 
-The licensor grants you a patent license for the software that covers patent claims the licensor can license, or becomes able to license, that you would infringe by using the software.
+The Software includes third-party components that are licensed to you under
+their own licenses, which are included with the Software (for example, the
+Inter typeface under the SIL Open Font License 1.1 and Lucide icons under the
+ISC License). Nothing in this Agreement limits your rights under those
+licenses.
 
-## Noncommercial Purposes
+## 6. Store terms
 
-Any noncommercial purpose is a permitted purpose.
+If you obtained the Software from an app store, that store's terms (for
+example, the Microsoft Store terms of sale or Apple's Licensed Application End
+User License Agreement) also apply. The store, not Kahald Team, processes your
+payment.
 
-## Personal Uses
+## 7. Privacy
 
-Personal use for research, experiment, and testing for the benefit of public knowledge, personal study, private entertainment, hobby projects, amateur pursuits, or religious observance, without any anticipated commercial application, is use for a permitted purpose.
+The Software's handling of data is described in its privacy policy (PRIVACY.md).
 
-## Noncommercial Organizations
+## 8. No warranty
 
-Use by any charitable organization, educational institution, public research organization, public safety or health organization, environmental protection organization, or government institution is use for a permitted purpose regardless of the source of funding or obligations resulting from the funding.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT, TO THE EXTENT PERMITTED BY LAW.
 
-## Fair Use
+## 9. Limitation of liability
 
-You may have "fair use" rights for the software under the law. These terms do not limit them.
+TO THE EXTENT PERMITTED BY LAW, KAHALD TEAM WILL NOT BE LIABLE FOR ANY INDIRECT,
+INCIDENTAL, SPECIAL OR CONSEQUENTIAL DAMAGES, OR FOR LOSS OF DATA, PROFITS OR
+MATERIALS (SUCH AS PAPER OR INK), ARISING FROM THE USE OF OR INABILITY TO USE
+THE SOFTWARE. OUR TOTAL LIABILITY WILL NOT EXCEED THE AMOUNT YOU PAID FOR THE
+SOFTWARE.
 
-## No Other Rights
+## 10. Termination
 
-These terms do not allow you to sublicense or transfer any of your licenses to anyone else, or prevent the licensor from granting licenses to anyone else.  These terms do not imply any other licenses.
+This license ends automatically if you breach this Agreement. When it ends, you
+must stop using the Software and delete all copies.
 
-## Patent Defense
+## 11. Contact
 
-If you make any written claim that the software infringes or contributes to infringement of any patent, your patent license for the software granted under these terms ends immediately. If your company makes such a claim, your patent license ends immediately for work on behalf of your company.
-
-## Violations
-
-The first time you are notified in writing that you have violated any of these terms, or done anything with the software not covered by your licenses, your licenses can nonetheless continue if you come into full compliance with these terms, and take practical steps to correct past violations, within 32 days of receiving notice.  Otherwise, all your licenses end immediately.
-
-## No Liability
-
-***As far as the law allows, the software comes as is, without any warranty or condition, and the licensor will not be liable to you for any damages arising out of these terms or the use or nature of the software, under any kind of legal claim.***
-
-## Definitions
-
-The **licensor** is the individual or entity offering these terms, and the **software** is the software the licensor makes available under these terms.
-
-**You** refers to the individual or entity agreeing to these terms.
-
-**Your company** is any legal entity, sole proprietorship, or other kind of organization that you work for, plus all organizations that have control over, are under the control of, or are under common control with that organization.  **Control** means ownership of substantially all the assets of an entity, or the power to direct its management and policies by vote, contract, or otherwise.  Control can be direct or indirect.
-
-**Your licenses** are all the licenses granted to you for the software under these terms.
-
-**Use** means anything you do with the software requiring one of your licenses.
+Kahald Team, maintained by Do Tuan Anh.

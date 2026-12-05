@@ -1,21 +1,22 @@
-//! "About" dialog and the update check against GitHub Releases.
+//! "About" dialog: version, maintainer, license terms and license status.
+//!
+//! Updates come from the store the app was installed from, so the app does not
+//! check for updates itself.
 
 use crate::app::App;
+use crate::license::License;
+use bpp_core::{tr, trf};
 use bpp_ui::widgets::muted_text;
-use bpp_ui::{dialog_footer, icons, theme, Button, ButtonVariant, Dialog};
+use bpp_ui::{dialog_footer, icons, theme, Button, Dialog};
 use egui::{RichText, Ui};
-use std::sync::mpsc::{channel, Receiver};
 
 pub const APP_NAME: &str = "Better PhotoPrint";
 pub const MAINTAINER: &str = "Do Tuan Anh";
-pub const COPYRIGHT: &str = "© Kahald Team";
-/// Open source, free to use, but not for commercial purposes.
-pub const LICENSE: &str = "PolyForm Noncommercial 1.0.0";
-pub const LICENSE_NOTE: &str = "Mã nguồn mở, miễn phí cho mục đích phi thương mại. Không được dùng để kinh doanh.";
-pub const LICENSE_URL: &str = "https://github.com/dotuananhz/better-photoprint/blob/main/LICENSE.md";
-pub const REPO: &str = "dotuananhz/better-photoprint";
-/// Built for the Microsoft Store (BPP_STORE set at build time): the Store installs
-/// updates itself, so the dialog hides the GitHub update check.
+pub const COPYRIGHT: &str = "© 2026 Kahald Team";
+/// The end user license agreement, shown in the dialog.
+pub const EULA: &str = include_str!("../../../LICENSE.md");
+/// Built for the Microsoft Store (BPP_STORE set at build time): licensing and
+/// updates go through the Store.
 pub const STORE_BUILD: bool = option_env!("BPP_STORE").is_some();
 
 /// Version: taken from the tag when GitHub Actions builds a release (BPP_VERSION),
@@ -24,56 +25,19 @@ pub fn version() -> &'static str {
     option_env!("BPP_VERSION").map(|v| v.trim_start_matches('v')).unwrap_or(env!("CARGO_PKG_VERSION"))
 }
 
-#[derive(Clone, Debug)]
-pub enum UpdateState {
-    Idle,
-    Checking,
-    UpToDate,
-    Available { version: String, url: String },
-    Failed(String),
-}
-
+#[derive(Default)]
 pub struct AboutUi {
     pub open: bool,
-    pub state: UpdateState,
-    rx: Option<Receiver<UpdateState>>,
-}
-
-impl Default for AboutUi {
-    fn default() -> Self {
-        Self { open: false, state: UpdateState::Idle, rx: None }
-    }
-}
-
-impl AboutUi {
-    fn start_check(&mut self, ctx: &egui::Context) {
-        let (tx, rx) = channel();
-        self.rx = Some(rx);
-        self.state = UpdateState::Checking;
-        let ctx = ctx.clone();
-        std::thread::spawn(move || {
-            let _ = tx.send(check_latest());
-            ctx.request_repaint();
-        });
-    }
-
-    fn poll(&mut self) {
-        if let Some(rx) = &self.rx {
-            if let Ok(s) = rx.try_recv() {
-                self.state = s;
-                self.rx = None;
-            }
-        }
-    }
+    /// The license terms are expanded.
+    show_eula: bool,
 }
 
 pub fn show(app: &mut App, ctx: &egui::Context) {
-    app.about.poll();
     if !app.about.open {
         return;
     }
     let mut open = true;
-    Dialog::new("about-dialog", "Thông tin ứng dụng").width(420.0).show(ctx, &mut open, |ui| body(app, ui));
+    Dialog::new("about-dialog", tr("Thông tin ứng dụng", "About")).width(460.0).show(ctx, &mut open, |ui| body(app, ui));
     if !open {
         app.about.open = false;
     }
@@ -88,69 +52,68 @@ fn body(app: &mut App, ui: &mut Ui) {
         ui.vertical(|ui| {
             ui.add_space(4.0);
             ui.label(RichText::new(APP_NAME).size(18.0).strong());
-            muted_text(ui, format!("Phiên bản {}", version()));
+            muted_text(ui, trf!("Phiên bản {}", "Version {}", version()));
         });
     });
     ui.add_space(14.0);
-    info_row(ui, "Người duy trì", MAINTAINER);
-    info_row(ui, "Bản quyền", COPYRIGHT);
+    info_row(ui, tr("Người duy trì", "Maintainer"), MAINTAINER);
+    info_row(ui, tr("Bản quyền", "Copyright"), COPYRIGHT);
     ui.horizontal(|ui| {
         ui.set_min_height(28.0);
-        muted_text(ui, "Giấy phép");
+        muted_text(ui, tr("Giấy phép", "License"));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let link = ui.add(egui::Link::new(LICENSE)).on_hover_text("Xem toàn văn giấy phép");
-            if link.clicked() {
-                ui.ctx().open_url(egui::OpenUrl::new_tab(LICENSE_URL));
+            let text = if app.about.show_eula { tr("Ẩn điều khoản", "Hide terms") } else { tr("Xem điều khoản", "View terms") };
+            if ui.add(egui::Link::new(text)).clicked() {
+                app.about.show_eula = !app.about.show_eula;
             }
+            ui.label(tr("Phần mềm độc quyền", "Proprietary"));
         });
     });
-    ui.add(egui::Label::new(RichText::new(LICENSE_NOTE).size(12.5).color(p.muted_foreground)).wrap());
+    if app.about.show_eula {
+        egui::Frame::new().fill(p.muted).corner_radius(theme::RADIUS).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
+                ui.add(egui::Label::new(RichText::new(EULA).size(11.5).color(p.muted_foreground)).wrap());
+            });
+        });
+    }
     ui.add_space(10.0);
 
-    // ---- updates ----
-    if STORE_BUILD {
-        muted_text(ui, "Bản cài từ Microsoft Store tự động cập nhật qua Store.");
+    // ---- license status ----
+    license_section(app, ui);
+    ui.add_space(6.0);
+    let updates = if STORE_BUILD {
+        tr("Bản cài từ Microsoft Store tự động cập nhật qua Store.", "Updates are installed by the Microsoft Store.")
     } else {
-        update_section(app, ui);
-    }
+        tr("Bản dựng thử nghiệm, không có dùng thử/mua và không tự cập nhật.", "Test build: no trial or purchase, no automatic updates.")
+    };
+    muted_text(ui, updates);
 
     dialog_footer(ui, |ui| {
-        if ui.add(Button::new("Đóng")).clicked() {
+        if ui.add(Button::new(tr("Đóng", "Close"))).clicked() {
             app.about.open = false;
         }
     });
 }
 
-fn update_section(app: &mut App, ui: &mut Ui) {
+fn license_section(app: &mut App, ui: &mut Ui) {
+    let state = app.license.state.clone();
+    if state == License::NotApplicable {
+        return;
+    }
     let p = theme::palette(ui.ctx());
-    let state = app.about.state.clone();
     egui::Frame::new().fill(p.muted).corner_radius(theme::RADIUS).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        ui.horizontal(|ui| {
-            let msg = match &state {
-                UpdateState::Idle => "Bấm để kiểm tra bản mới".to_string(),
-                UpdateState::Checking => "Đang kiểm tra…".to_string(),
-                UpdateState::UpToDate => "Bạn đang dùng bản mới nhất".to_string(),
-                UpdateState::Available { version, .. } => format!("Có bản mới: {version}"),
-                UpdateState::Failed(e) => format!("Không kiểm tra được: {e}"),
-            };
-            let strong = matches!(state, UpdateState::Available { .. });
-            let text = RichText::new(msg).size(13.0);
-            ui.add(egui::Label::new(if strong { text.strong() } else { text.color(p.muted_foreground) }).wrap());
-        });
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            let checking = matches!(state, UpdateState::Checking);
-            let check = Button::new("Kiểm tra cập nhật").icon(icons::REFRESH_CW).variant(ButtonVariant::Outline);
-            if ui.add_enabled(!checking, check).clicked() {
-                app.about.start_check(ui.ctx());
+        let text = RichText::new(state.describe()).size(13.0);
+        let text = if state == License::Expired { text.color(p.destructive) } else { text };
+        ui.add(egui::Label::new(text).wrap());
+        if state.is_trial_or_expired() {
+            ui.add_space(8.0);
+            if ui.add(Button::new(tr("Mua bản quyền", "Buy license")).icon(icons::SHOPPING_CART)).clicked() {
+                app.about.open = false;
+                app.license.dialog_open = true;
             }
-            if let UpdateState::Available { url, .. } = &state {
-                if ui.add(Button::new("Tải bản mới").icon(icons::EXTERNAL_LINK)).clicked() {
-                    ui.ctx().open_url(egui::OpenUrl::new_tab(url));
-                }
-            }
-        });
+        }
     });
 }
 
@@ -162,87 +125,4 @@ fn info_row(ui: &mut Ui, label: &str, value: &str) {
             ui.label(value);
         });
     });
-}
-
-/// Ask GitHub for the latest release. Uses the `curl` that ships with Windows 10/11 and macOS
-/// so the app does not pull in an HTTP and TLS stack.
-fn check_latest() -> UpdateState {
-    let url = format!("https://api.github.com/repos/{REPO}/releases/latest");
-    let mut cmd = std::process::Command::new("curl");
-    cmd.args(["-sSL", "--max-time", "15", "-H", "Accept: application/vnd.github+json", "-H"])
-        .arg(format!("User-Agent: {APP_NAME}/{}", version()))
-        .arg(&url);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        cmd.creation_flags(CREATE_NO_WINDOW);
-    }
-    let out = match cmd.output() {
-        Ok(o) => o,
-        Err(e) => return UpdateState::Failed(format!("không chạy được curl ({e})")),
-    };
-    if !out.status.success() {
-        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-        return UpdateState::Failed(if err.is_empty() { "lỗi mạng".into() } else { err });
-    }
-    parse_release(&String::from_utf8_lossy(&out.stdout), version())
-}
-
-/// Parse GitHub's JSON and compare it with the running version.
-pub fn parse_release(json: &str, current: &str) -> UpdateState {
-    let v: serde_json::Value = match serde_json::from_str(json) {
-        Ok(v) => v,
-        Err(_) => return UpdateState::Failed("GitHub trả về dữ liệu lạ".into()),
-    };
-    let Some(tag) = v.get("tag_name").and_then(|t| t.as_str()) else {
-        let msg = v.get("message").and_then(|m| m.as_str()).unwrap_or("");
-        return if msg == "Not Found" {
-            UpdateState::Failed("chưa có bản phát hành nào".into())
-        } else {
-            UpdateState::Failed(if msg.is_empty() { "không đọc được bản phát hành".into() } else { msg.to_string() })
-        };
-    };
-    let url = v.get("html_url").and_then(|u| u.as_str()).unwrap_or_default().to_string();
-    if is_newer(tag, current) {
-        UpdateState::Available { version: tag.to_string(), url }
-    } else {
-        UpdateState::UpToDate
-    }
-}
-
-/// Whether `latest` is newer than `current` (number by number, ignoring a leading "v").
-pub fn is_newer(latest: &str, current: &str) -> bool {
-    let parse = |s: &str| -> Vec<u64> {
-        s.trim().trim_start_matches(['v', 'V']).split(['.', '-', '+']).map_while(|p| p.parse().ok()).collect()
-    };
-    let (a, b) = (parse(latest), parse(current));
-    for i in 0..a.len().max(b.len()) {
-        let (x, y) = (a.get(i).copied().unwrap_or(0), b.get(i).copied().unwrap_or(0));
-        if x != y {
-            return x > y;
-        }
-    }
-    false
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn version_compare() {
-        assert!(is_newer("v0.2.0", "0.1.9"));
-        assert!(is_newer("v1.0.0", "0.9"));
-        assert!(!is_newer("v0.1.0", "0.1.0"));
-        assert!(!is_newer("0.1.0", "0.2.0"));
-    }
-
-    #[test]
-    fn release_json() {
-        let j = r#"{"tag_name":"v0.3.0","html_url":"https://github.com/x/y/releases/tag/v0.3.0"}"#;
-        assert!(matches!(parse_release(j, "0.2.0"), UpdateState::Available { .. }));
-        assert!(matches!(parse_release(j, "0.3.0"), UpdateState::UpToDate));
-        assert!(matches!(parse_release(r#"{"message":"Not Found"}"#, "0.1.0"), UpdateState::Failed(_)));
-    }
 }

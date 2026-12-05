@@ -128,13 +128,15 @@ pub enum PrintError {
     Other(String),
 }
 
+use bpp_core::tr;
+
 impl std::fmt::Display for PrintError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            PrintError::NoPrinter => f.write_str("Không tìm thấy máy in"),
-            PrintError::Cancelled => f.write_str("Đã huỷ lệnh in"),
-            PrintError::Win32(s) => write!(f, "Lỗi Windows: {s}"),
-            PrintError::Cups(s) => write!(f, "Lỗi hệ thống in: {s}"),
+            PrintError::NoPrinter => f.write_str(tr("Không tìm thấy máy in", "No printer found")),
+            PrintError::Cancelled => f.write_str(tr("Đã huỷ lệnh in", "Print job cancelled")),
+            PrintError::Win32(s) => write!(f, "{}: {s}", tr("Lỗi Windows", "Windows error")),
+            PrintError::Cups(s) => write!(f, "{}: {s}", tr("Lỗi hệ thống in", "Printing system error")),
             PrintError::Other(s) => f.write_str(s),
         }
     }

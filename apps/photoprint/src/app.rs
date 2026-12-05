@@ -3,6 +3,7 @@
 use crate::loader::{collect_images, Loaded, Loader};
 use crate::printing::{MetricsKey, PrintMsg, PrintWorker};
 use crate::settings::{Settings, ThemeMode, KEY};
+use bpp_core::{tr, trf, trn, Lang};
 use bpp_core::{
     CellRef, Document, FitMode, GridLayout, Orientation, PageSetup, PaperSize, PhotoId,
 };
@@ -107,6 +108,11 @@ pub struct App {
     /// Page area in the middle of the window (previous frame), to place toasts bottom-right.
     pub canvas_rect: Option<egui::Rect>,
     pub theme_mode: ThemeMode,
+    /// Language the UI is shown in.
+    pub lang: Lang,
+    /// Language the user picked; `None` follows the system language.
+    lang_choice: Option<Lang>,
+    pub license: crate::license::LicenseManager,
     pub hwnd: isize,
     actions: Vec<Action>,
     demo: Option<crate::app::Demo>,
@@ -132,6 +138,14 @@ impl App {
             _ => {}
         }
         cc.egui_ctx.set_theme(settings.theme.preference());
+        // BPP_LANG=vi|en forces a language (used for demo screenshots).
+        match std::env::var("BPP_LANG").as_deref() {
+            Ok("vi") => settings.lang = Some(Lang::Vi),
+            Ok("en") => settings.lang = Some(Lang::En),
+            _ => {}
+        }
+        let lang = settings.lang.unwrap_or_else(crate::settings::system_lang);
+        bpp_core::set_lang(lang);
         let mut doc = Document::new(settings.setup);
         doc.default_mode = settings.default_mode;
         if let Some(layout) = settings.layout.clone() {
@@ -186,6 +200,9 @@ impl App {
             toast: None,
             canvas_rect: None,
             theme_mode: settings.theme,
+            lang,
+            lang_choice: settings.lang,
+            license: crate::license::LicenseManager::start(&cc.egui_ctx),
             hwnd: window_handle(cc),
             actions: Vec::new(),
             demo: None,
@@ -214,6 +231,13 @@ impl App {
         let Some(path) = self.doc.photo(id).map(|p| p.path.clone()) else { return };
         self.preview_pending.insert(id, side);
         self.loader.request_preview(ctx, id, path, side);
+    }
+
+    /// Switch the UI language now and remember the choice.
+    pub fn set_lang(&mut self, lang: Lang) {
+        self.lang = lang;
+        self.lang_choice = Some(lang);
+        bpp_core::set_lang(lang);
     }
 
     pub fn toast(&mut self, text: impl Into<String>) {
@@ -253,7 +277,7 @@ impl App {
             added += 1;
         }
         if added > 0 {
-            self.toast(format!("Đã thêm {added} ảnh"));
+            self.toast(trn!(added, "Đã thêm {added} ảnh", "Added {added} photo", "Added {added} photos"));
         }
     }
 
@@ -383,7 +407,14 @@ impl App {
                         self.photo_sel.remove(id);
                     }
                     self.selected = self.selected.filter(|r| r.page < self.doc.pages.len());
-                    self.toast(format!("Đã xoá {} ảnh · {} để hoàn tác", ids.len(), crate::toolbar::shortcut("Z")));
+                    self.toast(trn!(
+                        ids.len(),
+                        "Đã xoá {} ảnh · {} để hoàn tác",
+                        "Removed {} photo · {} to undo",
+                        "Removed {} photos · {} to undo",
+                        ids.len(),
+                        crate::toolbar::shortcut("Z")
+                    ));
                 }
             }
             ClickPhoto(id, ctrl, shift, visible) => {
@@ -441,8 +472,11 @@ impl App {
                 }
             }
             OpenPrint => {
-                if self.doc.printable_pages().is_empty() {
-                    self.toast("Chưa có ảnh nào trên trang để in");
+                if !self.license.state.can_print() {
+                    // Trial ended: offer to buy instead of printing.
+                    self.license.dialog_open = true;
+                } else if self.doc.printable_pages().is_empty() {
+                    self.toast(tr("Chưa có ảnh nào trên trang để in", "There are no photos on the pages to print"));
                 } else {
                     self.print.open = true;
                     self.print.error = None;
@@ -458,8 +492,8 @@ impl App {
                 // in the dialog) makes winit abort the app. The async dialog returns at
                 // once; its result comes back through a channel.
                 let dialog = rfd::AsyncFileDialog::new()
-                    .set_title("Chọn ảnh cần in")
-                    .add_filter("Ảnh", &bpp_imaging::EXTENSIONS)
+                    .set_title(tr("Chọn ảnh cần in", "Choose photos to print"))
+                    .add_filter(tr("Ảnh", "Images"), &bpp_imaging::EXTENSIONS)
                     .pick_files();
                 let (tx, rx) = std::sync::mpsc::channel();
                 let ctx = ctx.clone();
@@ -547,7 +581,7 @@ impl App {
                     let name = self.doc.photo(id).map(|p| p.name.clone()).unwrap_or_default();
                     log::warn!("Không đọc được {name}: {error}");
                     self.failed.insert(id, error);
-                    self.toast(format!("Không đọc được ảnh {name}"));
+                    self.toast(trf!("Không đọc được ảnh {name}", "Could not read photo {name}"));
                 }
             }
         }
@@ -591,16 +625,15 @@ impl App {
                             let msg = if !bpp_print_win::SIMULATED {
                                 let printer = &self.print.settings.printer;
                                 let label = self.printers.iter().find(|p| &p.name == printer).map_or(printer, |p| &p.label);
-                                format!("Đã gửi {n} trang tới {label}")
+                                trn!(n, "Đã gửi {n} trang tới {label}", "Sent {n} page to {label}", "Sent {n} pages to {label}")
                             } else {
-                                format!(
-                                    "Đã ghi {n} trang PNG vào {}",
-                                    std::env::temp_dir().join("better-photoprint").display()
-                                )
+                                let dir = std::env::temp_dir().join("better-photoprint");
+                                let dir = dir.display();
+                                trn!(n, "Đã ghi {n} trang PNG vào {dir}", "Wrote {n} PNG page to {dir}", "Wrote {n} PNG pages to {dir}")
                             };
                             self.toast(msg);
                         }
-                        Err(bpp_print_win::PrintError::Cancelled) => self.toast("Đã huỷ lệnh in"),
+                        Err(bpp_print_win::PrintError::Cancelled) => self.toast(tr("Đã huỷ lệnh in", "Print job cancelled")),
                         Err(e) => self.print.error = Some(e.to_string()),
                     }
                 }
@@ -738,14 +771,13 @@ impl App {
                         self.print.range_text = "1-2, 4".into();
                     }
                     if demo.scene == "toast" {
-                        self.toast = Some(("Đã gửi 1 trang tới HP Smart Tank 580-590 series [FCA4BA]".into(), Instant::now()));
+                        self.toast = Some((trf!("Đã gửi 1 trang tới {}", "Sent 1 page to {}", "HP Smart Tank 580-590 series [FCA4BA]"), Instant::now()));
                     }
                     if demo.scene == "about" {
                         self.about.open = true;
-                        self.about.state = crate::about::UpdateState::Available {
-                            version: "v0.2.0".into(),
-                            url: String::new(),
-                        };
+                    }
+                    if demo.scene == "purchase" {
+                        self.license.dialog_open = true;
                     }
                     if demo.scene == "printjob" {
                         // Really print to the selected printer (on Linux: the simulated printer writes PNGs).
@@ -835,6 +867,7 @@ impl eframe::App for App {
         crate::watchdog::frame_start();
         phase("xử lý ảnh/máy in nền");
         self.handle_background(&ctx);
+        self.license.poll();
         phase("phím tắt, kéo thả file");
         self.handle_input(&ctx);
         self.run_demo(&ctx);
@@ -848,6 +881,7 @@ impl eframe::App for App {
         phase("hộp thoại in");
         crate::print_dialog::show(self, &ctx);
         crate::about::show(self, &ctx);
+        crate::purchase::show(self, &ctx);
         phase("thông báo, kéo ảnh");
         self.draw_toast(&ctx);
         crate::library::draw_drag_preview(self, &ctx);
@@ -877,6 +911,7 @@ impl eframe::App for App {
             high_quality: self.print.settings.high_quality,
             color: self.print.settings.color,
             theme: self.theme_mode,
+            lang: self.lang_choice,
         };
         eframe::set_value(storage, KEY, &s);
     }

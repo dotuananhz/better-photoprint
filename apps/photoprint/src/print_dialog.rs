@@ -4,7 +4,7 @@
 use crate::app::{Action, App};
 use bpp_core::paper::fmt_mm;
 use bpp_core::placement::effective_dpi;
-use bpp_core::{CellRef, Orientation};
+use bpp_core::{tr, trf, trn, CellRef, Orientation};
 use bpp_ui::widgets::muted_text;
 use bpp_ui::{dialog_footer, icons, theme, Button, ButtonVariant, Dialog, Select, Switch};
 use egui::{Align, Layout, RichText, Ui};
@@ -17,12 +17,15 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let n_pages = pages.len();
     let n_photos: usize = pages.iter().map(|&p| app.doc.pages[p].filled()).sum();
     let orient = match app.doc.setup.orientation {
-        Orientation::Portrait => "dọc",
-        Orientation::Landscape => "ngang",
+        Orientation::Portrait => tr("dọc", "portrait"),
+        Orientation::Landscape => tr("ngang", "landscape"),
     };
-    let desc = format!("{n_pages} trang · {n_photos} ảnh · {} {orient}", app.doc.setup.paper.name());
+    let paper = app.doc.setup.paper.name();
+    let pages_text = trn!(n_pages, "{n_pages} trang", "{n_pages} page", "{n_pages} pages");
+    let photos_text = trn!(n_photos, "{n_photos} ảnh", "{n_photos} photo", "{n_photos} photos");
+    let desc = format!("{pages_text} · {photos_text} · {paper} {orient}");
     let mut open = app.print.open;
-    Dialog::new("print-dialog", "In ảnh").description(&desc).width(540.0).show(ctx, &mut open, |ui| {
+    Dialog::new("print-dialog", tr("In ảnh", "Print photos")).description(&desc).width(540.0).show(ctx, &mut open, |ui| {
         if app.print.printing {
             printing_body(app, ui);
         } else {
@@ -53,19 +56,23 @@ fn settings_body(app: &mut App, ui: &mut Ui) {
     let ctx = ui.ctx().clone();
     // ---- printer ----
     if app.printers.is_empty() {
-        let msg = if app.printers_loaded { "Không tìm thấy máy in nào trên máy" } else { "Đang tìm máy in…" };
-        row(ui, "Máy in", None, |ui| {
+        let msg = if app.printers_loaded {
+            tr("Không tìm thấy máy in nào trên máy", "No printers found on this computer")
+        } else {
+            tr("Đang tìm máy in…", "Looking for printers…")
+        };
+        row(ui, tr("Máy in", "Printer"), None, |ui| {
             muted_text(ui, msg);
         });
     } else {
         let names: Vec<String> = app
             .printers
             .iter()
-            .map(|p| if p.is_default { format!("{} (mặc định)", p.label) } else { p.label.clone() })
+            .map(|p| if p.is_default { trf!("{} (mặc định)", "{} (default)", p.label) } else { p.label.clone() })
             .collect();
         let refs: Vec<&str> = names.iter().map(|s| s.as_str()).collect();
         let mut idx = app.print.printer_idx;
-        row(ui, "Máy in", None, |ui| {
+        row(ui, tr("Máy in", "Printer"), None, |ui| {
             if ui.add(Select::new("printer", &mut idx, &refs).width(300.0)).changed() {
                 app.print.printer_idx = idx;
                 app.print.settings.printer = app.printers[idx].name.clone();
@@ -78,13 +85,13 @@ fn settings_body(app: &mut App, ui: &mut Ui) {
 
     // ---- page range ----
     let total = app.doc.pages.len();
-    row(ui, "Trang", None, |ui| {
-        let current = format!("Trang này ({})", app.page + 1);
-        let labels = ["Tất cả", current.as_str(), "Tuỳ chọn"];
+    row(ui, tr("Trang", "Pages"), None, |ui| {
+        let current = trf!("Trang này ({})", "This page ({})", app.page + 1);
+        let labels = [tr("Tất cả", "All"), current.as_str(), tr("Tuỳ chọn", "Custom")];
         ui.add(bpp_ui::Tabs::new(&mut app.print.range_mode, &labels));
     });
     if app.print.range_mode == 2 {
-        row(ui, "", Some(&format!("Ví dụ 1-3, 5 (có {total} trang)")), |ui| {
+        row(ui, "", Some(&trn!(total, "Ví dụ 1-3, 5 (có {total} trang)", "e.g. 1-3, 5 ({total} page)", "e.g. 1-3, 5 ({total} pages)")), |ui| {
             let resp = ui.add(
                 bpp_ui::TextInput::new(&mut app.print.range_text).hint("1-3, 5").width(180.0),
             );
@@ -99,13 +106,13 @@ fn settings_body(app: &mut App, ui: &mut Ui) {
             muted_text(ui, e);
         }
         Ok(list) if list.is_empty() => {
-            muted_text(ui, "Không có trang nào có ảnh trong phần đã chọn.");
+            muted_text(ui, tr("Không có trang nào có ảnh trong phần đã chọn.", "None of the selected pages has photos."));
         }
         _ => {}
     }
 
     // ---- copies ----
-    row(ui, "Số bản", None, |ui| {
+    row(ui, tr("Số bản", "Copies"), None, |ui| {
         let c = &mut app.print.settings.copies;
         if ui.add(Button::new("").icon(icons::PLUS).size(bpp_ui::ButtonSize::Icon).variant(ButtonVariant::Outline)).clicked() {
             *c = (*c + 1).min(99);
@@ -116,20 +123,24 @@ fn settings_body(app: &mut App, ui: &mut Ui) {
         }
     });
 
-    row(ui, "Màu", None, |ui| {
+    row(ui, tr("Màu", "Color"), None, |ui| {
         let mut mode = if app.print.settings.color { 0 } else { 1 };
-        if ui.add(bpp_ui::Tabs::new(&mut mode, &["In màu", "Đen trắng"])).changed() {
+        if ui.add(bpp_ui::Tabs::new(&mut mode, &[tr("In màu", "Color"), tr("Đen trắng", "Black & white")])).changed() {
             app.print.settings.color = mode == 0;
         }
     });
 
-    row(ui, "Chất lượng cao", Some("(chậm hơn, đẹp hơn)"), |ui| {
+    row(ui, tr("Chất lượng cao", "High quality"), Some(tr("(chậm hơn, đẹp hơn)", "(slower, nicer)")), |ui| {
         ui.add(Switch::new(&mut app.print.settings.high_quality));
     });
 
     let caps = app.print.metrics.as_ref().map(|(_, _, c)| c.clone()).unwrap_or_default();
-    let duplex_hint = if caps.duplex { "(lật theo cạnh dài)" } else { "(máy in không hỗ trợ)" };
-    row(ui, "In 2 mặt", Some(duplex_hint), |ui| {
+    let duplex_hint = if caps.duplex {
+        tr("(lật theo cạnh dài)", "(flip on long edge)")
+    } else {
+        tr("(máy in không hỗ trợ)", "(not supported by the printer)")
+    };
+    row(ui, tr("In 2 mặt", "Two-sided"), Some(duplex_hint), |ui| {
         ui.add_enabled(caps.duplex, Switch::new(&mut app.print.settings.duplex));
     });
     if !caps.duplex {
@@ -137,13 +148,16 @@ fn settings_body(app: &mut App, ui: &mut Ui) {
     }
 
     if bpp_print_win::HAS_DRIVER_DIALOG {
-        row(ui, "Cài đặt khác", Some("(loại giấy, không viền…)"), |ui| {
+        row(ui, tr("Cài đặt khác", "More settings"), Some(tr("(loại giấy, không viền…)", "(paper type, borderless…)")), |ui| {
             let enabled = !app.print.settings.printer.is_empty();
             let btn = Button::new("").icon(icons::SETTINGS_2).size(bpp_ui::ButtonSize::Icon).variant(ButtonVariant::Outline);
             let resp = ui.add_enabled(enabled, btn);
-            if bpp_ui::tooltip(resp, "Mở thuộc tính máy in: loại giấy, in không viền và các thiết lập riêng của máy").clicked() {
+            if bpp_ui::tooltip(resp, tr(
+                "Mở thuộc tính máy in: loại giấy, in không viền và các thiết lập riêng của máy",
+                "Open the printer properties: paper type, borderless printing and the printer's own settings",
+            )).clicked() {
                 match bpp_print_win::edit_driver_settings(app.hwnd, &mut app.print.settings) {
-                    Ok(true) => app.toast("Đã lưu thiết lập của máy in"),
+                    Ok(true) => app.toast(tr("Đã lưu thiết lập của máy in", "Printer settings saved")),
                     Ok(false) => {}
                     Err(e) => app.print.error = Some(e.to_string()),
                 }
@@ -185,7 +199,7 @@ fn settings_body(app: &mut App, ui: &mut Ui) {
             .corner_radius(8)
             .inner_margin(egui::Margin::symmetric(12, 8))
             .show(ui, |ui| {
-                ui.label(RichText::new(format!("Không in được: {e}")).color(theme::palette(ui.ctx()).destructive));
+                ui.label(RichText::new(trf!("Không in được: {e}", "Could not print: {e}")).color(theme::palette(ui.ctx()).destructive));
             });
     }
 
@@ -194,13 +208,13 @@ fn settings_body(app: &mut App, ui: &mut Ui) {
         let list = selection.clone().unwrap_or_default();
         let n = list.len();
         let ready = !app.print.settings.printer.is_empty() && n > 0;
-        if ui.add_enabled(ready, Button::new(format!("In {n} trang")).icon(icons::PRINTER)).clicked() {
+        if ui.add_enabled(ready, Button::new(trn!(n, "In {n} trang", "Print {n} page", "Print {n} pages")).icon(icons::PRINTER)).clicked() {
             app.print.printing = true;
             app.print.error = None;
             app.print.progress = None;
             app.worker.print(&ctx, app.print.settings.clone(), &app.doc, &list);
         }
-        if ui.add(Button::new("Huỷ").variant(ButtonVariant::Outline)).clicked() {
+        if ui.add(Button::new(tr("Huỷ", "Cancel")).variant(ButtonVariant::Outline)).clicked() {
             app.print.open = false;
         }
     });
@@ -210,18 +224,22 @@ fn settings_body(app: &mut App, ui: &mut Ui) {
 fn paper_options(app: &mut App, ui: &mut Ui, caps: &bpp_print_win::Capabilities) {
     let ctx = ui.ctx().clone();
     if !caps.media_types.is_empty() {
-        let mut labels = vec!["Mặc định của máy in"];
+        let mut labels = vec![tr("Mặc định của máy in", "Printer default")];
         labels.extend(caps.media_types.iter().map(|(_, label)| label.as_str()));
         let current = app.print.settings.media_type.as_deref();
         let mut idx = current.and_then(|t| caps.media_types.iter().position(|(k, _)| k == t)).map_or(0, |i| i + 1);
-        row(ui, "Loại giấy", None, |ui| {
+        row(ui, tr("Loại giấy", "Paper type"), None, |ui| {
             if ui.add(Select::new("media-type", &mut idx, &labels).width(240.0)).changed() {
                 app.print.settings.media_type = idx.checked_sub(1).map(|i| caps.media_types[i].0.clone());
             }
         });
     }
-    let hint = if caps.borderless { "(ảnh in sát mép giấy)" } else { "(máy in không hỗ trợ khổ này)" };
-    row(ui, "In không viền", Some(hint), |ui| {
+    let hint = if caps.borderless {
+        tr("(ảnh in sát mép giấy)", "(prints to the paper edge)")
+    } else {
+        tr("(máy in không hỗ trợ khổ này)", "(not supported for this size)")
+    };
+    row(ui, tr("In không viền", "Borderless"), Some(hint), |ui| {
         if ui.add_enabled(caps.borderless, Switch::new(&mut app.print.settings.borderless)).changed() {
             app.sync_print_settings(&ctx);
         }
@@ -238,13 +256,19 @@ fn paper_options(app: &mut App, ui: &mut Ui, caps: &bpp_print_win::Capabilities)
 fn printing_body(app: &mut App, ui: &mut Ui) {
     let (page, total) = app.print.progress.unwrap_or((0, selected_pages(app).map(|l| l.len()).unwrap_or(1)));
     ui.add_space(8.0);
-    ui.label(format!("Đang in trang {} / {}…", page + 1, total.max(1)));
+    ui.label(trf!("Đang in trang {} / {}…", "Printing page {} / {}…", page + 1, total.max(1)));
     ui.add_space(8.0);
     ui.add(egui::ProgressBar::new((page as f32 + 0.5) / total.max(1) as f32).desired_height(6.0));
     ui.add_space(4.0);
-    muted_text(ui, "Ảnh được dựng ở độ phân giải của máy in nên có thể mất vài giây mỗi trang.");
+    muted_text(
+        ui,
+        tr(
+            "Ảnh được dựng ở độ phân giải của máy in nên có thể mất vài giây mỗi trang.",
+            "Photos are rendered at the printer's resolution, so each page can take a few seconds.",
+        ),
+    );
     dialog_footer(ui, |ui| {
-        if ui.add(Button::new("Huỷ in").variant(ButtonVariant::Outline)).clicked() {
+        if ui.add(Button::new(tr("Huỷ in", "Cancel printing")).variant(ButtonVariant::Outline)).clicked() {
             app.worker.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
         }
     });
@@ -262,7 +286,13 @@ fn warnings(app: &App) -> Vec<Warning> {
                 let dpi = effective_dpi(&pl, photo.width, photo.height, c.rotation);
                 if dpi < 150.0 {
                     out.push((
-                        format!("Ảnh {} (trang {}) chỉ đạt {} DPI ở kích thước này, có thể bị mờ.", photo.name, page + 1, dpi.round() as i32),
+                        trf!(
+                            "Ảnh {} (trang {}) chỉ đạt {} DPI ở kích thước này, có thể bị mờ.",
+                            "Photo {} (page {}) is only {} DPI at this size and may look blurry.",
+                            photo.name,
+                            page + 1,
+                            dpi.round() as i32
+                        ),
                         None,
                     ));
                 }
@@ -287,13 +317,18 @@ fn warnings(app: &App) -> Vec<Warning> {
                 .ceil();
             // First in the list: it has a fix button and must not hide behind DPI warnings.
             out.insert(0, (
-                format!(
+                trf!(
                     "Máy in không in được sát mép (~{} mm). Phần ảnh nằm trong vùng đỏ sẽ bị mất; đặt lề {} mm để giữ trọn ảnh, hoặc bật in không viền {}.",
+                    "The printer cannot print to the edge (~{} mm). Parts of photos in the red area will be cut off; set a {} mm margin to keep them whole, or turn on borderless printing {}.",
                     fmt_mm(need),
                     fmt_mm(need),
-                    if bpp_print_win::HAS_DRIVER_DIALOG { "trong Cài đặt khác" } else { "ở trên" }
+                    if bpp_print_win::HAS_DRIVER_DIALOG {
+                        tr("trong Cài đặt khác", "in More settings")
+                    } else {
+                        tr("ở trên", "above")
+                    }
                 ),
-                Some((format!("Đặt lề {} mm", fmt_mm(need)), Action::SetMargin(need))),
+                Some((trf!("Đặt lề {} mm", "Set {} mm margin", fmt_mm(need)), Action::SetMargin(need))),
             ));
         }
     }

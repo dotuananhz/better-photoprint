@@ -6,7 +6,7 @@ use bpp_core::{PageSetup, RectMm};
 use image::{imageops, Rgb, RgbImage};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-const NAME: &str = "Máy in giả lập (PNG)";
+const NAME: &str = "Simulated printer (PNG)";
 const DPI: f32 = 150.0;
 const MARGIN_MM: f32 = 4.0;
 

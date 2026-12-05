@@ -1,12 +1,15 @@
-# Automatic releases: pushing a tag like v1.2.3 to GitHub makes this workflow build
-# the Windows installer and the macOS disk image, and create a GitHub Release with both attached.
-# It also builds the Microsoft Store package (.msix), downloadable from the run's artifacts.
+# Release builds: pushing a tag like v1.2.3 makes this workflow build the Microsoft Store
+# package (.msix), the Windows installer and the macOS disk image.
 #
 #   git tag v0.2.0
 #   git push origin v0.2.0
 #
-# The app reads its version from the tag (BPP_VERSION at build time), so the
-# "Kiểm tra cập nhật" (check for updates) button compares against the releases here.
+# Better PhotoPrint is a paid app and this repository is private, so nothing is published
+# from here. The Store package (artifact "microsoft-store") is what gets uploaded to Partner
+# Center. The plain Windows installer and the macOS disk image have no license check (no
+# trial, no purchase), so they are only for testing: keep them to yourself, never share them.
+#
+# The app reads its version from the tag (BPP_VERSION at build time).
 name: Release
 
 on:
@@ -19,7 +22,7 @@ on:
         required: true
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   TAG: ${{ github.event.inputs.tag || github.ref_name }}
@@ -43,6 +46,7 @@ jobs:
         run: cargo build --release -p better-photoprint
 
       # Windows installer (Inno Setup): per-user install, Start menu shortcut, uninstaller.
+      # Testing only: this build has no trial or purchase, see the note at the top.
       - name: Installer
         shell: pwsh
         run: ./installer/build-installer.ps1 -Version $env:TAG
@@ -50,12 +54,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: windows
+          retention-days: 14
           path: dist/*.exe
           if-no-files-found: error
 
-      # Microsoft Store package: same app, but built with BPP_STORE so the About dialog
-      # leaves updates to the Store. Unsigned (Partner Center signs it), so it is kept
-      # as a workflow artifact for upload to Partner Center, not attached to the release.
+      # Microsoft Store package: same app, but built with BPP_STORE so it reads its trial and
+      # purchase state from the Store (the 7-day trial and the price are set in Partner Center). Unsigned (Partner Center signs it), so it is kept
+      # as a workflow artifact for upload to Partner Center.
       - name: Build (Store)
         env:
           BPP_VERSION: ${{ env.TAG }}
@@ -133,41 +138,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
+          retention-days: 14
           name: macos
           path: dist/*.dmg
           if-no-files-found: error
-
-  # One job creates the release once both builds have passed, so the two never race.
-  publish:
-    needs: [windows, macos]
-    runs-on: ubuntu-latest
-    steps:
-      # Only the installers go into the release; the Store's .msix stays a workflow artifact.
-      - uses: actions/download-artifact@v4
-        with:
-          name: windows
-          path: dist
-      - uses: actions/download-artifact@v4
-        with:
-          name: macos
-          path: dist
-
-      - name: Publish release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          ls -l dist
-          cat > notes.md <<'NOTES'
-          ## Downloads
-
-          - **Windows 10/11 (64-bit):** `BetterPhotoPrint-Setup-….exe`
-          - **macOS 11 or newer (Apple silicon and Intel):** `BetterPhotoPrint-…-macOS.dmg`
-
-          Problems installing or opening the app? See [the README](https://github.com/dotuananhz/better-photoprint#if-the-app-will-not-install-or-open).
-          NOTES
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release upload "$TAG" dist/* --clobber
-          else
-            gh release create "$TAG" dist/* --title "Better PhotoPrint $TAG" --notes-file notes.md --generate-notes
-          fi

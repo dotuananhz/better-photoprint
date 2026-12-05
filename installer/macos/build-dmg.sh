@@ -79,7 +79,7 @@ cat > "$APP/Contents/Info.plist" <<EOF
     <key>LSApplicationCategoryType</key><string>public.app-category.photography</string>
     <key>LSMinimumSystemVersion</key><string>11.0</string>
     <key>NSHighResolutionCapable</key><true/>
-    <key>NSHumanReadableCopyright</key><string>© Kahald Team · PolyForm Noncommercial 1.0.0</string>
+    <key>NSHumanReadableCopyright</key><string>© 2026 Kahald Team. All rights reserved.</string>
 </dict>
 </plist>
 EOF

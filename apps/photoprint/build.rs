@@ -11,7 +11,7 @@ fn main() {
     res.set_icon("assets/app.ico");
     res.set("ProductName", "Better PhotoPrint");
     res.set("FileDescription", "Better PhotoPrint");
-    res.set("LegalCopyright", "© Kahald Team · PolyForm Noncommercial 1.0.0");
+    res.set("LegalCopyright", "© 2026 Kahald Team. All rights reserved.");
     // A missing resource compiler should not stop the build: the app still runs,
     // only without the .exe icon.
     if let Err(e) = res.compile() {
