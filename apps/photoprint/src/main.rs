@@ -7,18 +7,24 @@ mod about;
 mod app;
 mod canvas;
 mod library;
+mod license;
 mod loader;
 #[cfg(target_os = "macos")]
 mod macos;
 mod print_dialog;
 mod printing;
+mod purchase;
 mod settings;
 mod startup;
+#[cfg(windows)]
+mod store;
 mod toolbar;
 mod watchdog;
 
 fn main() -> eframe::Result {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    // Until the saved settings are read (in App::new), messages follow the system language.
+    bpp_core::set_lang(settings::system_lang());
 
     // A normal launch only supervises: it runs the app as a child process with a
     // renderer that works on this PC (see startup.rs).

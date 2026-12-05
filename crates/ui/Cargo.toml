@@ -7,6 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+bpp-core = { workspace = true }
 egui = { workspace = true }
 log = { workspace = true }
 # Rasterize SVG icons at the exact displayed pixel size.

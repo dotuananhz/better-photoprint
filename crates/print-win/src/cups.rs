@@ -10,7 +10,7 @@
 
 use crate::pdf::{PdfImage, PdfWriter};
 use crate::{render_pixels, Capabilities, PageMetrics, PrintError, PrintItem, PrintPage, PrintSettings, PrinterInfo};
-use bpp_core::{Orientation, RectMm};
+use bpp_core::{tr, Orientation, RectMm};
 use image::imageops;
 use std::ffi::{c_char, c_int, c_uint, c_void, CStr, CString};
 use std::io::{self, Write};
@@ -192,7 +192,7 @@ impl Printer {
         }
         let info = unsafe { cupsCopyDestInfo(HTTP_DEFAULT, dest) };
         if info.is_null() {
-            return Err(last_error(&format!("không kết nối được máy in \"{name}\"")));
+            return Err(last_error(&bpp_core::trf!("không kết nối được máy in \"{name}\"", "could not connect to printer \"{name}\"")));
         }
         Ok(Self { info, dest, _dests: dests })
     }
@@ -297,29 +297,29 @@ impl Drop for Options {
     }
 }
 
-/// Vietnamese names of the standard IPP paper types (PWG 5100.7).
+/// Names of the standard IPP paper types (PWG 5100.7), in the UI language.
 fn media_type_label(key: &str) -> Option<&'static str> {
     Some(match key {
-        "auto" => "Tự động",
-        "stationery" => "Giấy thường",
-        "stationery-heavyweight" => "Giấy thường loại dày",
-        "stationery-lightweight" => "Giấy thường loại mỏng",
-        "stationery-letterhead" => "Giấy tiêu đề",
-        "stationery-coated" => "Giấy tráng phủ",
-        "stationery-inkjet" => "Giấy in phun",
-        "stationery-recycled" => "Giấy tái chế",
-        "cardstock" => "Giấy bìa",
-        "envelope" => "Phong bì",
-        "labels" => "Giấy nhãn dán",
-        "transparency" => "Phim trong",
-        "photographic" => "Giấy ảnh",
-        "photographic-glossy" => "Giấy ảnh bóng",
-        "photographic-high-gloss" => "Giấy ảnh siêu bóng",
-        "photographic-semi-gloss" => "Giấy ảnh bán bóng",
-        "photographic-satin" => "Giấy ảnh lụa (satin)",
-        "photographic-matte" => "Giấy ảnh mờ",
-        "photographic-film" => "Phim ảnh",
-        "other" => "Loại khác",
+        "auto" => tr("Tự động", "Automatic"),
+        "stationery" => tr("Giấy thường", "Plain paper"),
+        "stationery-heavyweight" => tr("Giấy thường loại dày", "Heavyweight plain paper"),
+        "stationery-lightweight" => tr("Giấy thường loại mỏng", "Lightweight plain paper"),
+        "stationery-letterhead" => tr("Giấy tiêu đề", "Letterhead"),
+        "stationery-coated" => tr("Giấy tráng phủ", "Coated paper"),
+        "stationery-inkjet" => tr("Giấy in phun", "Inkjet paper"),
+        "stationery-recycled" => tr("Giấy tái chế", "Recycled paper"),
+        "cardstock" => tr("Giấy bìa", "Cardstock"),
+        "envelope" => tr("Phong bì", "Envelope"),
+        "labels" => tr("Giấy nhãn dán", "Labels"),
+        "transparency" => tr("Phim trong", "Transparency"),
+        "photographic" => tr("Giấy ảnh", "Photo paper"),
+        "photographic-glossy" => tr("Giấy ảnh bóng", "Glossy photo paper"),
+        "photographic-high-gloss" => tr("Giấy ảnh siêu bóng", "High-gloss photo paper"),
+        "photographic-semi-gloss" => tr("Giấy ảnh bán bóng", "Semi-gloss photo paper"),
+        "photographic-satin" => tr("Giấy ảnh lụa (satin)", "Satin photo paper"),
+        "photographic-matte" => tr("Giấy ảnh mờ", "Matte photo paper"),
+        "photographic-film" => tr("Phim ảnh", "Photo film"),
+        "other" => tr("Loại khác", "Other"),
         _ => return None,
     })
 }
@@ -396,7 +396,7 @@ fn sheet(p: &Printer, s: &PrintSettings) -> Sheet {
 
 // ---- the PDF test printer ------------------------------------------------------
 
-const PDF_PRINTER: &str = "PDF (thử nghiệm)";
+const PDF_PRINTER: &str = "PDF (test)";
 const PDF_PRINTER_ENV: &str = "BPP_PDF_PRINTER";
 
 fn pdf_printer_dir(name: &str) -> Option<PathBuf> {
@@ -443,7 +443,7 @@ pub fn list_printers() -> Result<Vec<PrinterInfo>, PrintError> {
 
 pub fn capabilities(s: &PrintSettings) -> Capabilities {
     if pdf_printer_dir(&s.printer).is_some() {
-        let types = [("stationery", "Giấy thường"), ("photographic-glossy", "Giấy ảnh bóng")];
+        let types = [("stationery", tr("Giấy thường", "Plain paper")), ("photographic-glossy", tr("Giấy ảnh bóng", "Glossy photo paper"))];
         return Capabilities {
             duplex: true,
             borderless: true,
@@ -526,14 +526,14 @@ pub fn print(
     let status =
         unsafe { cupsCreateDestJob(HTTP_DEFAULT, p.dest, p.info, &mut job_id, title.as_ptr(), opts.count, opts.list) };
     if status >= IPP_STATUS_ERROR_START || job_id <= 0 {
-        return Err(last_error("không tạo được lệnh in"));
+        return Err(last_error(tr("không tạo được lệnh in", "could not create the print job")));
     }
     let format = cstr("application/pdf");
     let http =
         unsafe { cupsStartDestDocument(HTTP_DEFAULT, p.dest, p.info, job_id, title.as_ptr(), format.as_ptr(), 0, null_mut(), 1) };
     if http != HTTP_STATUS_CONTINUE {
         unsafe { cupsCancelDestJob(HTTP_DEFAULT, p.dest, job_id) };
-        return Err(last_error("không gửi được tài liệu tới máy in"));
+        return Err(last_error(tr("không gửi được tài liệu tới máy in", "could not send the document to the printer")));
     }
 
     let written = write_pdf(RequestWriter, &sheet, s, pages, on_page, cancel);
@@ -543,7 +543,7 @@ pub fn print(
             unsafe { cupsCancelDestJob(HTTP_DEFAULT, p.dest, job_id) };
             Err(e)
         }
-        Ok(()) if finished >= IPP_STATUS_ERROR_START => Err(last_error("máy in không nhận lệnh in")),
+        Ok(()) if finished >= IPP_STATUS_ERROR_START => Err(last_error(tr("máy in không nhận lệnh in", "the printer rejected the print job"))),
         Ok(()) => {
             log::info!("Đã gửi lệnh in #{job_id} tới \"{}\"", s.printer);
             Ok(())

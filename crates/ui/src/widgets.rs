@@ -102,7 +102,7 @@ pub fn paint_photo_tile(
         }
         None => {
             painter.rect_filled(rect, CornerRadius::same(r), p.muted);
-            painter.text(rect.center(), Align2::CENTER_CENTER, "Đang tải…", FontId::proportional(11.0), p.muted_foreground);
+            painter.text(rect.center(), Align2::CENTER_CENTER, bpp_core::tr("Đang tải…", "Loading…"), FontId::proportional(11.0), p.muted_foreground);
         }
     }
     // Dark strip at the bottom for reading the file name, rounded like the photo's bottom corners.
@@ -168,14 +168,14 @@ pub fn muted_text(ui: &mut Ui, text: impl Into<String>) -> Response {
 pub fn window_controls(ui: &mut Ui, height: f32) {
     let maximized = ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false));
     let size = vec2(46.0, height);
-    if caption_button(ui, size, Caption::Close).on_hover_text("Đóng").clicked() {
+    if caption_button(ui, size, Caption::Close).on_hover_text(bpp_core::tr("Đóng", "Close")).clicked() {
         ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
     }
-    let (kind, hint) = if maximized { (Caption::Restore, "Thu về") } else { (Caption::Maximize, "Phóng to") };
+    let (kind, hint) = if maximized { (Caption::Restore, bpp_core::tr("Thu về", "Restore")) } else { (Caption::Maximize, bpp_core::tr("Phóng to", "Maximize")) };
     if caption_button(ui, size, kind).on_hover_text(hint).clicked() {
         ui.ctx().send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
     }
-    if caption_button(ui, size, Caption::Minimize).on_hover_text("Thu nhỏ").clicked() {
+    if caption_button(ui, size, Caption::Minimize).on_hover_text(bpp_core::tr("Thu nhỏ", "Minimize")).clicked() {
         ui.ctx().send_viewport_cmd(egui::ViewportCommand::Minimized(true));
     }
 }

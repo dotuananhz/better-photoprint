@@ -158,7 +158,7 @@ fn to_grayscale(img: &mut bpp_imaging::image::RgbImage) {
 pub fn parse_page_range(text: &str, total: usize) -> Result<Vec<usize>, String> {
     let mut out = Vec::new();
     for part in text.split([',', ';']).map(str::trim).filter(|p| !p.is_empty()) {
-        let num = |x: &str| x.trim().parse::<usize>().map_err(|_| format!("\"{part}\" không phải số trang"));
+        let num = |x: &str| x.trim().parse::<usize>().map_err(|_| bpp_core::trf!("\"{part}\" không phải số trang", "\"{part}\" is not a page number"));
         let (a, b) = match part.split_once(['-', '–']) {
             Some((a, b)) => (num(a)?, if b.trim().is_empty() { total } else { num(b)? }),
             None => {

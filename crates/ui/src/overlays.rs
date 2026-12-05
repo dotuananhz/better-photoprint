@@ -13,11 +13,18 @@ pub struct Select<'a> {
     selected: &'a mut usize,
     options: &'a [&'a str],
     width: f32,
+    display: Option<&'a str>,
 }
 
 impl<'a> Select<'a> {
     pub fn new(id_salt: &'a str, selected: &'a mut usize, options: &'a [&'a str]) -> Self {
-        Self { id_salt, selected, options, width: 180.0 }
+        Self { id_salt, selected, options, width: 180.0, display: None }
+    }
+    /// Text on the closed button instead of the selected option (e.g. a short code
+    /// for a narrow picker); the dropdown still lists the full options.
+    pub fn display(mut self, text: &'a str) -> Self {
+        self.display = Some(text);
+        self
     }
     pub fn width(mut self, width: f32) -> Self {
         self.width = width;
@@ -37,7 +44,7 @@ impl Widget for Select<'_> {
         let border = if open { p.ring } else { p.input };
         let painter = ui.painter();
         painter.rect(rect, CornerRadius::same(RADIUS), fill, Stroke::new(1.0, border), StrokeKind::Inside);
-        let text = self.options.get(*self.selected).copied().unwrap_or("");
+        let text = self.display.or_else(|| self.options.get(*self.selected).copied()).unwrap_or("");
         let fg = if enabled { p.foreground } else { p.muted_foreground };
         let mut job = egui::text::LayoutJob::simple_singleline(text.to_string(), FontId::proportional(14.0), fg);
         job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - 40.0);
@@ -186,7 +193,7 @@ impl<'a> Dialog<'a> {
                             ui.painter().rect_filled(rect, CornerRadius::same(6), p.accent);
                         }
                         paint_icon(ui.painter(), rect.shrink(6.0), &X, p.muted_foreground, 2.0);
-                        if r.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Đóng (Esc)").clicked() {
+                        if r.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(bpp_core::tr("Đóng (Esc)", "Close (Esc)")).clicked() {
                             close = true;
                         }
                     });

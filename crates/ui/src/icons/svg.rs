@@ -435,6 +435,35 @@ fn rrect(x: f32, y: f32, w: f32, h: f32, r: f32) -> Option<sk::Path> {
     pb.finish()
 }
 
+/// The plate of a macOS app icon, `px` x `px`: Apple's rounded square (a superellipse,
+/// |x|^5 + |y|^5 = 1, close to its continuous corners) of 824/1024 of the canvas,
+/// centered and filled with `rgb`. The margin around it stays transparent.
+pub fn macos_plate_pixmap(px: u32, rgb: [u8; 3]) -> Option<sk::Pixmap> {
+    let mut pixmap = sk::Pixmap::new(px, px)?;
+    let center = px as f32 / 2.0;
+    let half = px as f32 * 412.0 / 1024.0;
+    let mut pb = sk::PathBuilder::new();
+    const STEPS: usize = 720;
+    for i in 0..STEPS {
+        let t = i as f32 / STEPS as f32 * std::f32::consts::TAU;
+        let (sin, cos) = t.sin_cos();
+        // Superellipse point: sign(c) * |c|^(2/n), with n = 5.
+        let x = center + half * cos.signum() * cos.abs().powf(0.4);
+        let y = center + half * sin.signum() * sin.abs().powf(0.4);
+        if i == 0 {
+            pb.move_to(x, y);
+        } else {
+            pb.line_to(x, y);
+        }
+    }
+    pb.close();
+    let mut paint = sk::Paint::default();
+    paint.set_color_rgba8(rgb[0], rgb[1], rgb[2], 255);
+    paint.anti_alias = true;
+    pixmap.fill_path(&pb.finish()?, &paint, sk::FillRule::Winding, sk::Transform::identity(), None);
+    Some(pixmap)
+}
+
 /// The app logo, `px` x `px`, in the style of the Kahald logo kit: a lime rounded tile
 /// tilted with skewY(-8deg), holding a solid printer in ink with a photo coming out of it.
 /// Drawn in the kit's tile units (320 x 340); the tilted tile (320 x 385) is centered

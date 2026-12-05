@@ -1,6 +1,6 @@
 //! Settings remembered between app launches.
 
-use bpp_core::{FitMode, GridLayout, PageSetup};
+use bpp_core::{FitMode, GridLayout, Lang, PageSetup};
 use serde::{Deserialize, Serialize};
 
 pub const KEY: &str = "better-photoprint/settings";
@@ -15,6 +15,8 @@ pub struct Settings {
     pub high_quality: bool,
     pub color: bool,
     pub theme: ThemeMode,
+    /// UI language; `None` until the user picks one, which means "follow the system".
+    pub lang: Option<Lang>,
 }
 
 /// Light or dark. The switch only offers these two; `System` is the value of a first
@@ -26,6 +28,12 @@ pub enum ThemeMode {
     System,
     Light,
     Dark,
+}
+
+/// Language of the operating system: Vietnamese for a Vietnamese locale,
+/// English for everything else (the international default).
+pub fn system_lang() -> Lang {
+    sys_locale::get_locale().map(|l| Lang::from_locale(&l)).unwrap_or_default()
 }
 
 impl ThemeMode {
@@ -57,6 +65,7 @@ impl Default for Settings {
             high_quality: true,
             color: true,
             theme: ThemeMode::System,
+            lang: None,
         }
     }
 }

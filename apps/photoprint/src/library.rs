@@ -1,6 +1,7 @@
 //! Right column: the photos to print, dragged onto the page on the left.
 
 use crate::app::{Action, App, DragPayload};
+use bpp_core::{tr, trf, trn};
 use bpp_ui::widgets::{paint_photo_tile, paint_tile_selection};
 use bpp_ui::{icons, theme, Badge, BadgeVariant, Button, ButtonSize, ButtonVariant, Tabs};
 use egui::{vec2, Sense, Ui};
@@ -31,11 +32,11 @@ pub fn show(app: &mut App, ui: &mut Ui) {
 
 fn library_body(app: &mut App, ui: &mut Ui) {
     ui.horizontal(|ui| {
-        ui.heading(egui::RichText::new("Ảnh cần in").size(16.0).strong());
-        ui.add(Badge::new(format!("{} ảnh", app.doc.photos.len())).variant(BadgeVariant::Secondary));
+        ui.heading(egui::RichText::new(tr("Ảnh cần in", "Photos to print")).size(16.0).strong());
+        ui.add(Badge::new(trn!(app.doc.photos.len(), "{} ảnh", "{} photo", "{} photos", app.doc.photos.len())).variant(BadgeVariant::Secondary));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui
-                .add(Button::new("Thêm ảnh").icon(icons::IMAGE_PLUS).variant(ButtonVariant::Outline))
+                .add(Button::new(tr("Thêm ảnh", "Add photos")).icon(icons::IMAGE_PLUS).variant(ButtonVariant::Outline))
                 .clicked()
             {
                 app.push(Action::PickFiles);
@@ -47,9 +48,9 @@ fn library_body(app: &mut App, ui: &mut Ui) {
     let total = app.doc.photos.len();
     let unplaced = app.doc.unplaced_count();
     let labels = [
-        format!("Tất cả ({total})"),
-        format!("Chưa xếp ({unplaced})"),
-        format!("Đã xếp ({})", total - unplaced),
+        trf!("Tất cả ({total})", "All ({total})"),
+        trf!("Chưa xếp ({unplaced})", "Unplaced ({unplaced})"),
+        trf!("Đã xếp ({})", "Placed ({})", total - unplaced),
     ];
     let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
     ui.add(Tabs::new(&mut app.library_tab, &refs).width(ui.available_width()));
@@ -85,7 +86,11 @@ fn photo_grid(app: &mut App, ui: &mut Ui) {
     if photos.is_empty() {
         ui.add_space(24.0);
         ui.vertical_centered(|ui| {
-            let msg = if app.doc.photos.is_empty() { "Chưa có ảnh nào" } else { "Không có ảnh trong mục này" };
+            let msg = if app.doc.photos.is_empty() {
+                tr("Chưa có ảnh nào", "No photos yet")
+            } else {
+                tr("Không có ảnh trong mục này", "No photos in this tab")
+            };
             bpp_ui::widgets::muted_text(ui, msg);
         });
         return;
@@ -100,8 +105,8 @@ fn photo_grid(app: &mut App, ui: &mut Ui) {
                 let pages = app.doc.pages_using(ph.id);
                 let badge = match pages.as_slice() {
                     [] => None,
-                    [one] => Some(format!("✓ Trang {}", one + 1)),
-                    many => Some(format!("✓ {} trang", many.len())),
+                    [one] => Some(trf!("✓ Trang {}", "✓ Page {}", one + 1)),
+                    many => Some(trf!("✓ {} trang", "✓ {} pages", many.len())),
                 };
                 let failed = app.failed.contains_key(&ph.id);
                 let name = if failed { format!("⚠ {}", ph.name) } else { ph.name.clone() };
@@ -120,19 +125,22 @@ fn photo_grid(app: &mut App, ui: &mut Ui) {
                     app.push(Action::PlaceNext(ph.id));
                 }
                 let resp = if let Some(err) = app.failed.get(&ph.id) {
-                    resp.on_hover_text(format!("Không đọc được ảnh: {err}"))
+                    resp.on_hover_text(trf!("Không đọc được ảnh: {err}", "Could not read the photo: {err}"))
                 } else {
-                    resp.on_hover_text(format!(
+                    resp.on_hover_text(trf!(
                         "{}\n{} × {} px\nKéo vào một ô để đặt ảnh",
-                        ph.name, ph.width, ph.height
+                        "{}\n{} × {} px\nDrag onto a cell to place it",
+                        ph.name,
+                        ph.width,
+                        ph.height
                     ))
                 };
                 resp.context_menu(|ui| {
-                    if ui.button("Đặt vào ô trống kế tiếp").clicked() {
+                    if ui.button(tr("Đặt vào ô trống kế tiếp", "Place in next empty cell")).clicked() {
                         app.push(Action::PlaceNext(ph.id));
                         ui.close();
                     }
-                    if ui.button("Xoá khỏi danh sách").clicked() {
+                    if ui.button(tr("Xoá khỏi danh sách", "Remove from list")).clicked() {
                         app.push(Action::RemovePhoto(ph.id));
                         ui.close();
                     }
@@ -180,7 +188,7 @@ fn selection_bar(app: &mut App, ui: &mut Ui) {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 let all = Button::new("").icon(icons::LIST_CHECKS).variant(ButtonVariant::Ghost).size(ButtonSize::Icon);
-                if bpp_ui::tooltip(ui.add(all), "Chọn tất cả ảnh trong mục này").clicked() {
+                if bpp_ui::tooltip(ui.add(all), tr("Chọn tất cả ảnh trong mục này", "Select all photos in this tab")).clicked() {
                     let ids = app
                         .doc
                         .photos
@@ -195,16 +203,19 @@ fn selection_bar(app: &mut App, ui: &mut Ui) {
                     app.push(Action::SelectPhotos(ids));
                 }
                 let none = Button::new("").icon(icons::LIST_X).variant(ButtonVariant::Ghost).size(ButtonSize::Icon);
-                if bpp_ui::tooltip(ui.add_enabled(n > 0, none), "Bỏ chọn tất cả (Esc)").clicked() {
+                if bpp_ui::tooltip(ui.add_enabled(n > 0, none), tr("Bỏ chọn tất cả (Esc)", "Deselect all (Esc)")).clicked() {
                     app.push(Action::SelectPhotos(Vec::new()));
                 }
                 ui.add_space(6.0);
-                let msg = if n == 0 { "Chưa chọn ảnh nào".to_string() } else { format!("Đã chọn {n} ảnh") };
+                let msg = if n == 0 { tr("Chưa chọn ảnh nào", "No photos selected").to_string() } else { trf!("Đã chọn {n} ảnh", "{n} selected") };
                 bpp_ui::widgets::muted_text(ui, &msg);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let del = Button::new("").icon(icons::TRASH_2).variant(ButtonVariant::Destructive).size(ButtonSize::Icon);
                     let resp = ui.add_enabled(n > 0, del);
-                    if bpp_ui::tooltip(resp, "Xoá các ảnh đã chọn khỏi danh sách và khỏi trang (Delete)").clicked() {
+                    if bpp_ui::tooltip(resp, tr(
+                        "Xoá các ảnh đã chọn khỏi danh sách và khỏi trang (Delete)",
+                        "Remove the selected photos from the list and the pages (Delete)",
+                    )).clicked() {
                         let mut ids: Vec<_> = app.photo_sel.iter().copied().collect();
                         ids.sort_unstable();
                         app.push(Action::RemovePhotos(ids));

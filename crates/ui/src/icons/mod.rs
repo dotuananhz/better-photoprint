@@ -48,6 +48,7 @@ icons! {
     ROTATE_CCW = "rotate-ccw",
     ROTATE_CW = "rotate-cw",
     SETTINGS_2 = "settings-2",
+    SHOPPING_CART = "shopping-cart",
     SHRINK = "shrink",
     STRETCH_HORIZONTAL = "stretch-horizontal",
     TRASH_2 = "trash-2",
@@ -108,8 +109,89 @@ pub fn app_logo_rgba(px: u32, colors: LogoColors) -> Option<Vec<u8>> {
     Some(svg::unpremultiplied_rgba(&pixmap))
 }
 
-/// Window / taskbar icon.
+/// Background of the macOS icon plate: the dark green of the Kahald logo kit.
+pub const MACOS_ICON_BG: [u8; 3] = [0x20, 0x27, 0x1F];
+
+/// The logo as a macOS icon, `px` × `px`. macOS app icons are not edge to edge: on
+/// Apple's icon grid the rounded-square plate fills 824/1024 of the canvas, centered,
+/// over a soft shadow. The plate is the kit's dark green, with the logo (tilted lime
+/// tile and printer) at 600/1024 in its middle.
+pub fn macos_icon_rgba(px: u32) -> Option<Vec<u8>> {
+    let plate = svg::unpremultiplied_rgba(&svg::macos_plate_pixmap(px, MACOS_ICON_BG)?);
+    let logo_px = (px as f32 * 600.0 / 1024.0).round() as u32;
+    let logo = app_logo_rgba(logo_px, logo_colors())?;
+    let (px, logo_px) = (px as usize, logo_px as usize);
+    // Shadow: the plate's alpha, moved down a little, blurred, 30% black.
+    let mut alpha = vec![0.0f32; px * px];
+    let shift = px / 100;
+    for y in shift..px {
+        for x in 0..px {
+            alpha[y * px + x] = f32::from(plate[((y - shift) * px + x) * 4 + 3]) / 255.0;
+        }
+    }
+    let radius = (px / 80).max(1);
+    for _ in 0..3 {
+        alpha = box_blur(&alpha, px, radius);
+    }
+    let mut out = vec![0u8; px * px * 4];
+    for (i, a) in alpha.iter().enumerate() {
+        out[i * 4 + 3] = (a * 0.30 * 255.0).round() as u8; // black, 30%
+    }
+    draw_over(&mut out, px, &plate, px, 0);
+    draw_over(&mut out, px, &logo, logo_px, (px - logo_px) / 2);
+    Some(out)
+}
+
+/// Draws the square image `src` (`side` × `side`, straight-alpha RGBA) over `dst`
+/// (`dst_side` wide) with its top-left corner at (`offset`, `offset`): "source over".
+fn draw_over(dst: &mut [u8], dst_side: usize, src: &[u8], side: usize, offset: usize) {
+    for y in 0..side {
+        for x in 0..side {
+            let s = (y * side + x) * 4;
+            let d = ((y + offset) * dst_side + x + offset) * 4;
+            let sa = f32::from(src[s + 3]) / 255.0;
+            let da = f32::from(dst[d + 3]) / 255.0;
+            let oa = sa + da * (1.0 - sa);
+            if oa > 0.0 {
+                for c in 0..3 {
+                    let v = (f32::from(src[s + c]) * sa + f32::from(dst[d + c]) * da * (1.0 - sa)) / oa;
+                    dst[d + c] = v.round() as u8;
+                }
+            }
+            dst[d + 3] = (oa * 255.0).round() as u8;
+        }
+    }
+}
+
+/// One horizontal and one vertical box blur pass over a `side` × `side` grid.
+fn box_blur(src: &[f32], side: usize, radius: usize) -> Vec<f32> {
+    let pass = |input: &[f32], horizontal: bool| {
+        let mut out = vec![0.0f32; input.len()];
+        let width = (2 * radius + 1) as f32;
+        for line in 0..side {
+            let at = |i: usize| if horizontal { line * side + i } else { i * side + line };
+            let mut sum: f32 = (0..=radius.min(side - 1)).map(|i| input[at(i)]).sum();
+            for i in 0..side {
+                out[at(i)] = sum / width;
+                if i + radius + 1 < side {
+                    sum += input[at(i + radius + 1)];
+                }
+                if i >= radius {
+                    sum -= input[at(i - radius)];
+                }
+            }
+        }
+        out
+    };
+    pass(&pass(src, true), false)
+}
+
+/// Window / taskbar icon. On macOS this is also the Dock icon while the app runs,
+/// so it follows the macOS icon grid.
 pub fn app_icon_data(px: u32) -> Option<egui::IconData> {
+    if cfg!(target_os = "macos") {
+        return Some(egui::IconData { rgba: macos_icon_rgba(px)?, width: px, height: px });
+    }
     let rgba = app_logo_rgba(px, logo_colors())?;
     Some(egui::IconData { rgba, width: px, height: px })
 }
