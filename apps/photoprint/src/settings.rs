@@ -19,7 +19,9 @@ pub struct Settings {
     pub lang: Option<Lang>,
 }
 
-/// Light, dark, or follow the system setting.
+/// Light or dark. The switch only offers these two; `System` is the value of a first
+/// launch (and of settings saved by older versions), turned into Light or Dark at start-up
+/// by following the system setting once.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ThemeMode {
     #[default]
@@ -35,6 +37,15 @@ pub fn system_lang() -> Lang {
 }
 
 impl ThemeMode {
+    /// `System` becomes the theme the system uses now (light when it is unknown).
+    pub fn resolve(self, system: Option<egui::Theme>) -> ThemeMode {
+        match self {
+            ThemeMode::System if system == Some(egui::Theme::Dark) => ThemeMode::Dark,
+            ThemeMode::System => ThemeMode::Light,
+            other => other,
+        }
+    }
+
     pub fn preference(self) -> egui::ThemePreference {
         match self {
             ThemeMode::System => egui::ThemePreference::System,
@@ -56,5 +67,18 @@ impl Default for Settings {
             theme: ThemeMode::System,
             lang: None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn system_follows_the_os_once() {
+        assert_eq!(ThemeMode::System.resolve(Some(egui::Theme::Dark)), ThemeMode::Dark);
+        assert_eq!(ThemeMode::System.resolve(Some(egui::Theme::Light)), ThemeMode::Light);
+        assert_eq!(ThemeMode::System.resolve(None), ThemeMode::Light);
+        assert_eq!(ThemeMode::Dark.resolve(Some(egui::Theme::Light)), ThemeMode::Dark);
     }
 }

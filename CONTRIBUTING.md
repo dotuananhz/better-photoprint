@@ -59,7 +59,7 @@ Bundled third-party assets (data, not code): [Lucide](https://lucide.dev) icons 
 
 ## App icon
 
-The logo (printer with a "B" badge) is drawn in code by `bpp_ui::icons::app_logo_rgba`, which the window icon, the toolbar and the About dialog all use. The `.exe` icon is `apps/photoprint/assets/app.ico`, embedded by `apps/photoprint/build.rs`. After changing the logo, regenerate the files:
+The logo (a solid printer printing a photo, on the lime, 8° tilted tile of the Kahald logo kit) is drawn in code by `bpp_ui::icons::app_logo_rgba`, which the window icon, the toolbar and the About dialog all use. The `.exe` icon is `apps/photoprint/assets/app.ico`, embedded by `apps/photoprint/build.rs`. After changing the logo, regenerate the files:
 
 ```powershell
 cargo run -p bpp-ui --example export_logo -- apps/photoprint/assets
