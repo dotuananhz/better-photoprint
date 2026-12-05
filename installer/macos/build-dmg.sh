@@ -49,16 +49,15 @@ APP="$WORK/stage/$APP_NAME.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BINARY" "$APP/Contents/MacOS/better-photoprint"
 
-# App icon: every size iconutil wants, from the 512 px logo.
+# App icon: every size iconutil wants, from the 1024 px macOS icon (the logo on Apple's
+# icon grid with transparent margin and shadow; made by `export_macos_icon`).
 ICONSET="$WORK/AppIcon.iconset"
 mkdir -p "$ICONSET"
-SRC_ICON="apps/photoprint/assets/icon-512.png"
+SRC_ICON="apps/photoprint/assets/icon-macos-1024.png"
 for size in 16 32 128 256 512; do
     sips -z "$size" "$size" "$SRC_ICON" --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
     double=$((size * 2))
-    if [ "$double" -le 512 ]; then
-        sips -z "$double" "$double" "$SRC_ICON" --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
-    fi
+    sips -z "$double" "$double" "$SRC_ICON" --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
 done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 

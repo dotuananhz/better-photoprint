@@ -108,8 +108,82 @@ pub fn app_logo_rgba(px: u32, colors: LogoColors) -> Option<Vec<u8>> {
     Some(svg::unpremultiplied_rgba(&pixmap))
 }
 
-/// Window / taskbar icon.
+/// The logo as a macOS icon, `px` × `px`: macOS app icons are not edge to edge. The
+/// artwork fills 824/1024 of the canvas (Apple's icon grid), centered, over a soft
+/// shadow; a full-bleed icon looks too big next to other apps in the Dock.
+pub fn macos_icon_rgba(px: u32) -> Option<Vec<u8>> {
+    let art_px = (px as f32 * 824.0 / 1024.0).round() as u32;
+    let art = app_logo_rgba(art_px, logo_colors())?;
+    let (px, art_px) = (px as usize, art_px as usize);
+    let offset = (px - art_px) / 2;
+    // Shadow: the artwork's alpha, blurred, moved down a little, 30% black.
+    let mut alpha = vec![0.0f32; px * px];
+    let shift = px / 100;
+    for y in 0..art_px {
+        for x in 0..art_px {
+            let (dx, dy) = (x + offset, y + offset + shift);
+            if dy < px {
+                alpha[dy * px + dx] = f32::from(art[(y * art_px + x) * 4 + 3]) / 255.0;
+            }
+        }
+    }
+    let radius = (px / 80).max(1);
+    for _ in 0..3 {
+        alpha = box_blur(&alpha, px, radius);
+    }
+    let mut out = vec![0u8; px * px * 4];
+    for (i, a) in alpha.iter().enumerate() {
+        out[i * 4 + 3] = (a * 0.30 * 255.0).round() as u8; // black, 30%
+    }
+    // The artwork over the shadow ("source over", straight alpha).
+    for y in 0..art_px {
+        for x in 0..art_px {
+            let src = (y * art_px + x) * 4;
+            let dst = ((y + offset) * px + x + offset) * 4;
+            let sa = f32::from(art[src + 3]) / 255.0;
+            let da = f32::from(out[dst + 3]) / 255.0;
+            let oa = sa + da * (1.0 - sa);
+            if oa > 0.0 {
+                for c in 0..3 {
+                    let v = (f32::from(art[src + c]) * sa + f32::from(out[dst + c]) * da * (1.0 - sa)) / oa;
+                    out[dst + c] = v.round() as u8;
+                }
+            }
+            out[dst + 3] = (oa * 255.0).round() as u8;
+        }
+    }
+    Some(out)
+}
+
+/// One horizontal and one vertical box blur pass over a `side` × `side` grid.
+fn box_blur(src: &[f32], side: usize, radius: usize) -> Vec<f32> {
+    let pass = |input: &[f32], horizontal: bool| {
+        let mut out = vec![0.0f32; input.len()];
+        let width = (2 * radius + 1) as f32;
+        for line in 0..side {
+            let at = |i: usize| if horizontal { line * side + i } else { i * side + line };
+            let mut sum: f32 = (0..=radius.min(side - 1)).map(|i| input[at(i)]).sum();
+            for i in 0..side {
+                out[at(i)] = sum / width;
+                if i + radius + 1 < side {
+                    sum += input[at(i + radius + 1)];
+                }
+                if i >= radius {
+                    sum -= input[at(i - radius)];
+                }
+            }
+        }
+        out
+    };
+    pass(&pass(src, true), false)
+}
+
+/// Window / taskbar icon. On macOS this is also the Dock icon while the app runs,
+/// so it follows the macOS icon grid.
 pub fn app_icon_data(px: u32) -> Option<egui::IconData> {
+    if cfg!(target_os = "macos") {
+        return Some(egui::IconData { rgba: macos_icon_rgba(px)?, width: px, height: px });
+    }
     let rgba = app_logo_rgba(px, logo_colors())?;
     Some(egui::IconData { rgba, width: px, height: px })
 }
